@@ -1,0 +1,9 @@
+spring:
+  application:
+    name: payment-service
+  datasource:
+    url: ${PAYCORE_DB_URL:jdbc:postgresql://localhost:5432/account_db}
+    username: ${PAYCORE_DB_USER:paycore}
+    password: ${PAYCORE_DB_PASSWORD:}
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.yml
