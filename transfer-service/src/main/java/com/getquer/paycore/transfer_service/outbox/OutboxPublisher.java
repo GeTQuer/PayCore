@@ -39,10 +39,10 @@ public class OutboxPublisher {
                             event.getTopic(),
                             event.getOperationId().toString(),
                             event.getPayload()
-                    ).get(5, TimeUnit.SECONDS);;
+                    ).get(5, TimeUnit.SECONDS);
 
                     event.setStatus(OutboxEventStatus.PUBLISHED);
-                    event.setPublishedAt(Instant.now());
+                       event.setPublishedAt(Instant.now());
 
                     publisher.publishEvent(new OutboxPublishedEvent(
                             event.getEventId(),

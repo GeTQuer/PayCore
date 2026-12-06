@@ -4,6 +4,8 @@ import com.getquer.paycore.payment_service.PaymentCommand;
 import com.getquer.paycore.payment_service.account.service.AccountService;
 import com.getquer.paycore.payment_service.inbox.PaymentCommandMessage;
 import com.getquer.paycore.payment_service.inbox.repository.InboxEventRepository;
+import com.getquer.paycore.payment_service.outbox.OutboxService;
+import com.getquer.paycore.payment_service.outbox.PaymentResultStatus;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -16,6 +18,7 @@ public class InboxExecutionService {
 
     private final InboxEventRepository eventRepository;
     private final AccountService accountService;
+    private final OutboxService outboxService;
 
     @Transactional
     public void execute(PaymentCommandMessage message) {
@@ -38,6 +41,12 @@ public class InboxExecutionService {
         );
 
         accountService.execute(command);
+
+        outboxService.registerEvent(
+                message.eventId(),
+                message.operationId(),
+                PaymentResultStatus.SUCCESS.toString()
+        );
 
         if (eventRepository.markProcessed(message.eventId()) != 1) {
             throw new IllegalStateException(

@@ -17,6 +17,7 @@ public class InboxRegisteredEventListener {
     private final InboxProcessor inboxProcessor;
 
 
+
     @Async("inboxExecutor")
     @TransactionalEventListener(
             phase = TransactionPhase.AFTER_COMMIT

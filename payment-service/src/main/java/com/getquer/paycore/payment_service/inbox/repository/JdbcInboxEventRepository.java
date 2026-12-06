@@ -1,6 +1,7 @@
 package com.getquer.paycore.payment_service.inbox.repository;
 
 import com.getquer.paycore.payment_service.inbox.entity.InboxEvent;
+import com.getquer.paycore.payment_service.inbox.enums.InboxEventStatus;
 import com.getquer.paycore.payment_service.inbox.repository.mapper.InboxEventRowMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.support.DataAccessUtils;
@@ -24,7 +25,7 @@ public class JdbcInboxEventRepository implements InboxEventRepository {
         String sql =
                 """
                 UPDATE inbox_events
-                SET status =  'PROCESSING', attempt_count = attempt_count + 1
+                SET status =  'PROCESSING'
                 WHERE event_id = ? and status = 'PENDING'
                 and (
                     next_retry_at is null 
@@ -42,12 +43,74 @@ public class JdbcInboxEventRepository implements InboxEventRepository {
             SET status = 'PROCESSED',
                 processed_at = CURRENT_TIMESTAMP,
                 next_retry_at = NULL,
-                last_error = NULL
+                last_error = NULL,
+                attempt_count = attempt_count + 1
             WHERE event_id = ?
               AND status = 'PROCESSING'
             """;
         return jdbcTemplate.update(sql, eventId);
     }
+
+    @Override
+    public Optional<InboxEventStatus> shouldRetry(UUID eventId, String error){
+        return DataAccessUtils.optionalResult(jdbcTemplate.query(
+                """
+                    UPDATE inbox_events
+                    SET status =
+                            CASE
+                                WHEN attempt_count + 1 >= 5 THEN 'FAILED'
+                                ELSE 'PENDING'
+                            END,
+                        next_retry_at =
+                            CASE
+                                WHEN attempt_count + 1 >= 5 THEN NULL
+                                ELSE  CURRENT_TIMESTAMP + INTERVAL '5 seconds'
+                            END,
+                        last_error = ?,
+                        attempt_count = attempt_count + 1
+                    WHERE event_id = ?
+                    and status = 'PENDING'
+                    and attempt_count < 5
+                    RETURNING status;
+                    """,
+                (rs, rowNum) -> InboxEventStatus.valueOf(rs.getString("status")),
+                error, eventId)
+        );
+
+    }
+
+    @Override
+    public int markFailed(UUID eventId){
+        return jdbcTemplate.update(
+                """
+                    UPDATE inbox_events
+                    SET status = 'FAILED', processed_at = CURRENT_TIMESTAMP,
+                        next_retry_at = NULL,
+                        last_error = NULL,
+                        attempt_count = attempt_count + 1
+                    WHERE event_id = ?
+                    and status = 'PROCESSING';
+                    """,
+                eventId
+        );
+    }
+
+    @Override
+    public List<InboxEvent> findToRetry(){
+        return jdbcTemplate.query(
+                """
+                    SELECT *
+                    FROM inbox_events
+                    WHERE status = 'PENDING'
+                      AND attempt_count < 5
+                      AND (next_retry_at IS NULL OR next_retry_at <= CURRENT_TIMESTAMP)
+                    ORDER BY next_retry_at NULLS FIRST, received_at, event_id
+                    LIMIT 20
+                    """,
+                rowMapper
+        );
+    }
+
 
 
     @Override

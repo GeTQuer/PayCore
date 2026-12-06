@@ -1,0 +1,93 @@
+package com.getquer.paycore.payment_service.outbox;
+
+import com.getquer.paycore.payment_service.outbox.repository.OutboxEntity;
+import com.getquer.paycore.payment_service.outbox.repository.OutboxRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.support.SendResult;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class OutboxPublisherTest {
+
+    @Mock
+    private KafkaTemplate<String, String> kafkaTemplate;
+    @Mock
+    private OutboxRepository outboxRepository;
+    @Mock
+    private CompletableFuture<SendResult<String, String>> acknowledgement;
+
+    private final JsonMapper mapper = JsonMapper.builder().build();
+    private final UUID eventId = UUID.randomUUID();
+    private final UUID operationId = UUID.randomUUID();
+    private OutboxPublisher publisher;
+
+    @BeforeEach
+    void setUp() {
+        publisher = new OutboxPublisher(kafkaTemplate, outboxRepository, mapper);
+    }
+
+    @Test
+    void sendsResultContractAndMarksPublishedAfterKafkaAcknowledges() throws Exception {
+        var event = OutboxEntity.builder()
+                .eventId(eventId)
+                .operationId(operationId)
+                .status(PaymentResultStatus.SUCCESS)
+                .build();
+        when(outboxRepository.findToPublish()).thenReturn(List.of(event));
+        when(kafkaTemplate.send(eq("payment-results"), eq(operationId.toString()), anyString()))
+                .thenReturn(acknowledgement);
+        when(outboxRepository.markPublishedAt(eventId)).thenReturn(1);
+
+        publisher.publish();
+
+        var payload = ArgumentCaptor.forClass(String.class);
+        var calls = inOrder(kafkaTemplate, acknowledgement, outboxRepository);
+        calls.verify(kafkaTemplate).send(eq("payment-results"), eq(operationId.toString()), payload.capture());
+        calls.verify(acknowledgement).get(5, TimeUnit.SECONDS);
+        calls.verify(outboxRepository).markPublishedAt(eventId);
+        assertThat(mapper.readTree(payload.getValue())).isEqualTo(mapper.readTree("""
+                {"eventId":"%s","operationId":"%s","status":"SUCCESS"}
+                """.formatted(eventId, operationId)));
+    }
+
+    @Test
+    void leavesEventUnpublishedWhenKafkaRejectsSend() {
+        var event = OutboxEntity.builder()
+                .eventId(eventId)
+                .operationId(operationId)
+                .status(PaymentResultStatus.FAILED)
+                .lastError("Payment failed")
+                .build();
+        when(outboxRepository.findToPublish()).thenReturn(List.of(event));
+        when(kafkaTemplate.send(eq("payment-results"), eq(operationId.toString()), anyString()))
+                .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("Kafka unavailable")));
+
+        publisher.publish();
+
+        var payload = ArgumentCaptor.forClass(String.class);
+        verify(kafkaTemplate).send(eq("payment-results"), eq(operationId.toString()), payload.capture());
+        assertThat(mapper.readTree(payload.getValue())).isEqualTo(mapper.readTree("""
+                {"eventId":"%s","operationId":"%s","status":"FAILED","lastError":"Payment failed"}
+                """.formatted(eventId, operationId)));
+        verify(outboxRepository, never()).markPublishedAt(eventId);
+    }
+}

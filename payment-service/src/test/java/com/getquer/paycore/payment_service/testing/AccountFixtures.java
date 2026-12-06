@@ -65,7 +65,7 @@ public class AccountFixtures {
         transactionTemplate.executeWithoutResult(transaction -> {
             requireTestDatabase();
             jdbcTemplate.execute("""
-                    TRUNCATE TABLE payment_operations, accounts
+                    TRUNCATE TABLE outbox_events, inbox_events, payment_operations, accounts
                     """);
         });
     }
