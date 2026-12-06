@@ -1,5 +1,30 @@
+server:
+  port: 8081
 spring:
+  config:
+    import: "optional:file:../.env[.properties]"
+
   application:
     name: transfer-service
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/${TRANSFER_DB_NAME}
+    username: ${PAYCORE_DB_USERNAME}
+    password: ${PAYCORE_DB_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate.type.json_format_mapper: jackson
+
   kafka:
     bootstrap-servers: localhost:9092
+
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      properties:
+        enable.idempotence: true

@@ -8,7 +8,7 @@ import com.getquer.paycore.payment_service.account.enums.AccountStatus;
 import com.getquer.paycore.payment_service.account.enums.AccountUpdateResult;
 import com.getquer.paycore.payment_service.account.exceptions.AccountNotFoundException;
 import com.getquer.paycore.payment_service.account.exceptions.InvalidAmountException;
-import com.getquer.paycore.payment_service.account.repository.JdbcAccountRepository;
+import com.getquer.paycore.payment_service.account.repository.AccountRepository;
 import com.getquer.paycore.payment_service.account.service.strategy.PaymentStrategy;
 import com.getquer.paycore.payment_service.common.enums.Currency;
 import com.getquer.paycore.payment_service.operation.entity.PaymentOperation;
@@ -16,7 +16,7 @@ import com.getquer.paycore.payment_service.operation.enums.OperationType;
 import com.getquer.paycore.payment_service.operation.exceptions.IdempotencyConflictException;
 import com.getquer.paycore.payment_service.operation.exceptions.InvalidPaymentCommandException;
 import com.getquer.paycore.payment_service.operation.exceptions.OperationNotFoundException;
-import com.getquer.paycore.payment_service.operation.repository.JdbcPaymentOperationRepository;
+import com.getquer.paycore.payment_service.operation.repository.PaymentOperationRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -36,13 +36,13 @@ public class AccountService {
 
     private static final BigDecimal AMOUNT_LIMIT = new BigDecimal("100000000000000000");
 
-    private final JdbcAccountRepository jdbcAccountRepository;
-    private final JdbcPaymentOperationRepository jdbcPaymentOperationRepository;
+    private final AccountRepository jdbcAccountRepository;
+    private final PaymentOperationRepository jdbcPaymentOperationRepository;
     private final Map<OperationType, PaymentStrategy> strategies;
 
     public AccountService(
-            JdbcAccountRepository jdbcAccountRepository,
-            JdbcPaymentOperationRepository jdbcPaymentOperationRepository,
+            AccountRepository jdbcAccountRepository,
+            PaymentOperationRepository jdbcPaymentOperationRepository,
             List<PaymentStrategy> paymentStrategies
     ) {
         this.jdbcAccountRepository = jdbcAccountRepository;

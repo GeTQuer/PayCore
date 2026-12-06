@@ -1,9 +1,34 @@
+server:
+  port: 8080
+
 spring:
   application:
     name: payment-service
+
+  config:
+    import: "file:../.env[.properties]"
+
   datasource:
-    url: ${PAYCORE_DB_URL:jdbc:postgresql://localhost:5432/account_db}
-    username: ${PAYCORE_DB_USER:paycore}
-    password: ${PAYCORE_DB_PASSWORD:}
+    url: jdbc:postgresql://localhost:5432/${PAYMENT_DB_NAME}
+    username: ${PAYCORE_DB_USERNAME}
+    password: ${PAYCORE_DB_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+
+
   liquibase:
+    enabled: true
     change-log: classpath:db/changelog/db.changelog-master.yml
+
+  kafka:
+    bootstrap-servers: localhost:9092
+
+    consumer:
+      group-id: payment-service
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+
+    listener:
+      ack-mode: record
+      concurrency: 3

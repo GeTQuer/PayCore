@@ -1,0 +1,35 @@
+
+### Transfer
+POST http://localhost:8081/api/v1/transfers/transfer
+Content-Type: application/json
+
+{
+  "operationId": "6978cd70-3cce-4ea6-938f-10b4ca8bfa01",
+  "operationType": "TRANSFER",
+  "senderUuid": "11111111-1111-4111-8111-111111111111",
+  "recipientUuid": "22222222-2222-4222-8222-222222222222",
+  "amount": 1000.00
+}
+
+### Получение статуса операции
+GET http://localhost:8081/api/v1/transfers/6978cd70-3cce-4ea6-938f-10b4ca8bfa01
+
+### Пополнение аккаунта
+POST http://localhost:8081/api/v1/transfers/deposit
+Content-Type: application/json
+
+{
+  "operationId": "{{$uuid}}",
+  "recipientUuid": "11111111-1111-4111-8111-111111111111",
+  "amount": 500.00
+}
+
+### Списание средств
+POST http://localhost:8081/api/v1/transfers/withdraw
+Content-Type: application/json
+
+{
+  "operationId": "{{$uuid}}",
+  "senderUuid": "22222222-2222-4222-8222-222222222222",
+  "amount": 200.00
+}

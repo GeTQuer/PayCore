@@ -9,7 +9,7 @@ import com.getquer.paycore.payment_service.account.exceptions.CurrencyMismatchEx
 import com.getquer.paycore.payment_service.account.exceptions.InsufficientFundsException;
 import com.getquer.paycore.payment_service.account.exceptions.SelfTransferException;
 import com.getquer.paycore.payment_service.account.exceptions.TransferFailedException;
-import com.getquer.paycore.payment_service.account.repository.JdbcAccountRepository;
+import com.getquer.paycore.payment_service.account.repository.AccountRepository;
 import com.getquer.paycore.payment_service.operation.enums.OperationType;
 import com.getquer.paycore.payment_service.operation.exceptions.InvalidPaymentCommandException;
 import lombok.RequiredArgsConstructor;
@@ -22,7 +22,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class TransferStrategy implements PaymentStrategy {
 
-    private final JdbcAccountRepository jdbcAccountRepository;
+    private final AccountRepository jdbcAccountRepository;
 
     @Override
     public OperationType getType() {

@@ -12,18 +12,44 @@ PayCore — учебная платёжная платформа для прак
 
 ## Локальный запуск
 
-Для запуска нужны JDK 25 и Docker с Compose. Из корня репозитория в PowerShell выполните следующие команды.
+Для запуска нужны JDK 25 и Docker с Compose. Скопируйте `.env.example` в `.env` в корне репозитория и задайте локальный пароль PostgreSQL в `PAYCORE_DB_PASSWORD`. Из корня репозитория запустите PostgreSQL и Kafka.
 
 ```powershell
-$env:PAYCORE_DB_PASSWORD = Read-Host 'Пароль локального PostgreSQL'
-docker compose up -d --wait
+docker compose up -d --wait postgres kafka
+```
+
+В двух терминалах, открытых в корне репозитория, запустите сервисы. Каждый сервис применит свои миграции Liquibase.
+
+```powershell
+# Первый терминал
+Set-Location transfer-service
+.\mvnw.cmd spring-boot:run
+```
+
+```powershell
+# Второй терминал
 Set-Location payment-service
 .\mvnw.cmd spring-boot:run
 ```
 
-Приложение применяет миграции Liquibase при старте. Для подключения по умолчанию используется `jdbc:postgresql://localhost:5432/account_db` и пользователь `paycore`. Настройки можно переопределить через `PAYCORE_DB_URL`, `PAYCORE_DB_USER` и `PAYCORE_DB_PASSWORD`.
+Compose публикует PostgreSQL на порту 5432 и Kafka на 9092. PostgreSQL хранит данные в именованном томе.
 
-Compose публикует порт 5432 на loopback и хранит данные в именованном томе. Пароль задаётся через переменную окружения при первом создании базы в томе. HTTP API доступен на `http://localhost:8080`.
+## Swagger UI
+
+| Сервис | Интерфейс | OpenAPI |
+| --- | --- | --- |
+| Payment Service | [Swagger UI](http://localhost:8080/swagger-ui.html) | [JSON](http://localhost:8080/v3/api-docs) |
+| Transfer Service | [Swagger UI](http://localhost:8081/swagger-ui.html) | [JSON](http://localhost:8081/v3/api-docs) |
+
+### Сквозной сценарий через Kafka
+
+1. В Payment Service дважды вызовите `POST /api/v1/accounts` с валютой `RUB`. Откройте метод, нажмите **Try it out**, затем **Execute**. Скопируйте `uuid` каждого счёта из ответа. В примерах запросов заменяйте условные UUID счетов этими значениями.
+2. В Transfer Service вызовите `POST /api/v1/transfers/deposit`. Подставьте UUID первого счёта в `recipientUuid`, задайте новый `operationId` и сумму `100.00`. Ответ `202 Accepted` подтверждает приём команды. Дождитесь `200 OK` от `GET /api/v1/operations/{operationId}` в Payment Service с тем же идентификатором.
+3. В Transfer Service вызовите `POST /api/v1/transfers/transfer`. Задайте новый `operationId`, укажите `operationType: TRANSFER`, первый счёт как `senderUuid`, второй как `recipientUuid` и сумму `25.00`.
+4. В Payment Service проверьте перевод через `GET /api/v1/operations/{operationId}` и оба баланса через `GET /api/v1/accounts/{accountId}`. Ожидаемые остатки — `75.00` и `25.00`. Пока операция обрабатывается, её поиск может вернуть `404`.
+5. Повторите запрос перевода с тем же телом и `operationId`. Балансы должны остаться прежними. Измените сумму с тем же `operationId`, чтобы проверить `409 Conflict`.
+
+В Transfer Service `GET /api/v1/transfers/{operationId}` показывает состояние команды. В текущей реализации `IN_PROGRESS` означает, что команда опубликована в Kafka. Исполнение проверяйте по истории операции и балансу в Payment Service.
 
 ## HTTP API
 
@@ -105,7 +131,7 @@ void prepareTransferAccounts() {
 
 ## Границы MVP
 
-Это учебный сервис для локального запуска. В MVP доступны управление счетами и выполнение финансовых команд через REST. Межсервисный обмен командами, аутентификация, конвертация валют, финансовый реестр и автоматические повторы остаются за пределами MVP. Конкурентные тесты остаются самостоятельной частью проекта.
+Это учебный проект для локального запуска. Payment Service обрабатывает прямые REST-запросы и команды из Transfer Service через Kafka. Аутентификация, конвертация валют и финансовый реестр остаются за пределами MVP.
 
 ## Файлы MVP
 

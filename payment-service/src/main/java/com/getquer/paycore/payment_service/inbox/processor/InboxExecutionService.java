@@ -1,0 +1,50 @@
+package com.getquer.paycore.payment_service.inbox.processor;
+
+import com.getquer.paycore.payment_service.PaymentCommand;
+import com.getquer.paycore.payment_service.account.service.AccountService;
+import com.getquer.paycore.payment_service.inbox.PaymentCommandMessage;
+import com.getquer.paycore.payment_service.inbox.repository.InboxEventRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@Slf4j
+@RequiredArgsConstructor
+public class InboxExecutionService {
+
+    private final InboxEventRepository eventRepository;
+    private final AccountService accountService;
+
+    @Transactional
+    public void execute(PaymentCommandMessage message) {
+
+        int updated = eventRepository.markProcessing(
+                message.eventId()
+        );
+
+        if (updated == 0) {
+            log.debug("Входящее событие уже обработано или не готово к обработке: eventId={}", message.eventId());
+            return;
+        }
+
+        PaymentCommand command = new PaymentCommand(
+                message.operationId(),
+                message.operationType(),
+                message.senderUuid(),
+                message.recipientUuid(),
+                message.amount()
+        );
+
+        accountService.execute(command);
+
+        if (eventRepository.markProcessed(message.eventId()) != 1) {
+            throw new IllegalStateException(
+                    "Не удалось отметить входящее событие как обработанное: eventId=" + message.eventId()
+            );
+        }
+
+        log.info("Входящее событие обработано: eventId={}, operationId={}", message.eventId(), message.operationId());
+    }
+}
