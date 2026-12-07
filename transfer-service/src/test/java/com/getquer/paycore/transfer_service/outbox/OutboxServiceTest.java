@@ -57,6 +57,17 @@ class OutboxServiceTest {
     }
 
     @Test
+    void registerAcceptsAnAlreadyRegisteredOperation() {
+        TransferCommand command = new TransferCommand(
+                UUID.randomUUID(), OperationType.DEPOSIT, null, UUID.randomUUID(), new BigDecimal("10.00"));
+        when(objectMapper.writeValueAsString(any(PaymentCommandMessage.class))).thenReturn("{}");
+        when(outboxRepository.registerEvent(any(PaymentCommandMessage.class), eq("payment-commands"), eq("{}")))
+                .thenReturn(0);
+
+        assertDoesNotThrow(() -> outboxService.register(command));
+    }
+
+    @Test
     void registerThrowsOutboxRegistrationExceptionOnSerializationFailure() {
         TransferCommand command = new TransferCommand(
                 UUID.randomUUID(), OperationType.DEPOSIT, null, UUID.randomUUID(), new BigDecimal("10.00"));

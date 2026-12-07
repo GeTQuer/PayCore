@@ -93,27 +93,4 @@ class OutboxPublisherTest {
         assertNotNull(event.getNextRetryAt());
         assertNotNull(event.getLastError());
     }
-
-    @Test
-    void publishMarksEventFailedWhenMaxAttemptsReached() {
-        UUID opId = UUID.randomUUID();
-        OutboxEvent event = OutboxEvent.builder()
-                .eventId(UUID.randomUUID())
-                .operationId(opId)
-                .topic("payment-commands")
-                .payload("{}")
-                .status(OutboxEventStatus.PENDING)
-                .attemptCount(4)
-                .build();
-
-        when(outboxRepository.findTransfersToSend()).thenReturn(List.of(event));
-        CompletableFuture<SendResult<String, String>> failedFuture = new CompletableFuture<>();
-        failedFuture.completeExceptionally(new ExecutionException("kafka down", new RuntimeException()));
-        when(kafkaTemplate.send("payment-commands", opId.toString(), "{}")).thenReturn(failedFuture);
-
-        outboxPublisher.publish();
-
-        assertEquals(OutboxEventStatus.FAILED, event.getStatus());
-        assertEquals(5, event.getAttemptCount());
-    }
 }

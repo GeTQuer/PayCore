@@ -20,12 +20,10 @@ import java.util.concurrent.TimeoutException;
 @Service
 @RequiredArgsConstructor
 public class OutboxPublisher {
-    private static final int MAX_ATTEMPTS = 5;
 
     private final OutboxEventRepository outboxRepository;
     private final KafkaTemplate<String, String> kafkaTemplate;
     private final ApplicationEventPublisher publisher;
-
     @Transactional
     public void publish(){
         var events = outboxRepository.findTransfersToSend();
@@ -34,35 +32,31 @@ public class OutboxPublisher {
             for (OutboxEvent event: events){
                 event.setStatus(OutboxEventStatus.PROCESSING);
                 event.setAttemptCount(event.getAttemptCount() + 1);
-                try{
+                try {
                     kafkaTemplate.send(
                             event.getTopic(),
                             event.getOperationId().toString(),
                             event.getPayload()
                     ).get(5, TimeUnit.SECONDS);
-
-                    event.setStatus(OutboxEventStatus.PUBLISHED);
-                       event.setPublishedAt(Instant.now());
-
-                    publisher.publishEvent(new OutboxPublishedEvent(
-                            event.getEventId(),
-                            event.getOperationId(),
-                            event.getTopic())
-                    );
-                } catch (ExecutionException | TimeoutException e) {
-                    if (event.getAttemptCount() >= MAX_ATTEMPTS) {
-                        event.setStatus(OutboxEventStatus.FAILED);
-                    } else {
-                        event.setStatus(OutboxEventStatus.PENDING);
-                        event.setNextRetryAt(Instant.now().plusSeconds(30));
-                    }
-
-                    event.setLastError(e.toString());
-
-                }catch (InterruptedException e) {
+                } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     throw new IllegalStateException(e);
+                } catch (ExecutionException | TimeoutException | RuntimeException e) {
+                    event.setLastError(e.toString());
+                    event.setStatus(OutboxEventStatus.PENDING);
+                    event.setNextRetryAt(Instant.now().plusSeconds(5));
+                    continue;
                 }
+
+                event.setStatus(OutboxEventStatus.PUBLISHED);
+                event.setPublishedAt(Instant.now());
+                event.setNextRetryAt(null);
+
+                publisher.publishEvent(new OutboxPublishedEvent(
+                        event.getEventId(),
+                        event.getOperationId(),
+                        event.getTopic())
+                );
             }
         }
 

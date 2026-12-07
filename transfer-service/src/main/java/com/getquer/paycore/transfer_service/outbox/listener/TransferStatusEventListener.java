@@ -1,6 +1,7 @@
 package com.getquer.paycore.transfer_service.outbox.listener;
 
 import com.getquer.paycore.transfer_service.exception.TransferNotFoundException;
+import com.getquer.paycore.transfer_service.outbox.events.OutboxFailedEvent;
 import com.getquer.paycore.transfer_service.outbox.events.OutboxPublishedEvent;
 import com.getquer.paycore.transfer_service.repository.TransferRepository;
 import com.getquer.paycore.transfer_service.status.TransferStatus;
@@ -18,6 +19,25 @@ import org.springframework.transaction.annotation.Transactional;
 public class TransferStatusEventListener {
 
     private final TransferRepository transferRepository;
+
+    @EventListener
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void markFailed(OutboxFailedEvent failedEvent){
+        if (!"payment-commands".equals(failedEvent.topic())){
+            return;
+        }
+        log.warn(
+                "Не смогли опубликовать событие = {} для операции = {}",
+                failedEvent.eventId(),
+                failedEvent.operationId()
+        );
+        transferRepository.markDone(
+                TransferStatus.FAILED.name(),
+                failedEvent.operationId(),
+                failedEvent.lastError()
+        );
+    }
+
 
     @EventListener
     @Transactional(propagation = Propagation.MANDATORY)

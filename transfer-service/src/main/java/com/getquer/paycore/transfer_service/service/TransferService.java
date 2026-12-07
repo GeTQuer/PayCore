@@ -104,6 +104,7 @@ public class TransferService {
                 transfer.getRecipientUuid(),
                 transfer.getAmount(),
                 transfer.getStatus(),
+                transfer.getErrorMessage(),
                 transfer.getCreatedAt(),
                 transfer.getUpdatedAt()
         );

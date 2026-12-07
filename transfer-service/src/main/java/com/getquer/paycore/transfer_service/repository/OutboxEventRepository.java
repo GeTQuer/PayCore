@@ -9,7 +9,6 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 @Repository
@@ -29,6 +28,7 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, UUID> 
                 0,
                 :#{#msg.createdAt()}
             )
+            ON CONFLICT (operation_id) DO NOTHING
             """, nativeQuery = true)
     int registerEvent(
             @Param("msg") PaymentCommandMessage message,
@@ -41,7 +41,7 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, UUID> 
                     SELECT *
                     FROM outbox_events
                     WHERE status = 'PENDING'
-                      AND (next_retry_at IS NULL OR next_retry_at <= CURRENT_TIMESTAMP)
+                      AND next_retry_at IS NULL
                     ORDER BY created_at
                     LIMIT 10
                     FOR UPDATE SKIP LOCKED
@@ -49,4 +49,19 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, UUID> 
             nativeQuery = true
     )
     List<OutboxEvent> findTransfersToSend();
+
+    @Query(
+            value = """
+                    SELECT *
+                    FROM outbox_events
+                    WHERE status = 'PENDING'
+                      AND next_retry_at IS NOT NULL
+                      AND next_retry_at <= CURRENT_TIMESTAMP
+                    ORDER BY next_retry_at
+                    LIMIT 10
+                    FOR UPDATE SKIP LOCKED
+                    """,
+            nativeQuery = true
+    )
+    List<OutboxEvent> findRetryTransfersToSend();
 }

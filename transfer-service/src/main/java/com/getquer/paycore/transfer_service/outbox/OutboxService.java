@@ -43,15 +43,10 @@ public class OutboxService {
         }
 
         log.info("Регистрация исходящего события eventId={}, operationId={}", message.eventId(), message.operationId());
-        int savedOutbox= outboxRepository.registerEvent(message, TOPIC, payload);
-
-
-        if (savedOutbox != 1){
-            log.info("Операцию operationId = {} не удалось сохранить для отправки", command.operationId());
-            throw new OutboxRegistrationException(
-                    "Не удалось зарегистрировать исходящее событие"
-            );
+        int inserted = outboxRepository.registerEvent(message, TOPIC, payload);
+        if (inserted == 0) {
+            log.debug("Исходящее событие уже зарегистрировано: operationId={}", command.operationId());
+            return;
         }
-
     }
 }

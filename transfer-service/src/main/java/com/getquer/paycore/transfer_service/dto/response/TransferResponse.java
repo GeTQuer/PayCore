@@ -14,6 +14,7 @@ public record TransferResponse(
         UUID recipientUuid,
         BigDecimal amount,
         TransferStatus status,
+        String errorMessage,
         Instant createdAt,
         Instant updatedAt
 ) {}

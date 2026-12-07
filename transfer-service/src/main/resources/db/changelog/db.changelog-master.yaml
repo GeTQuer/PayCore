@@ -3,3 +3,5 @@ databaseChangeLog:
       file: db/changelog/001-create-transfers.sql
   - include:
       file: db/changelog/002-create-outbox-events.sql
+  - include:
+      file: db/changelog/003-unique-outbox-operation.sql

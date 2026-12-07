@@ -6,6 +6,7 @@ import com.getquer.paycore.transfer_service.entity.Transfer;
 import com.getquer.paycore.transfer_service.enums.OperationType;
 import com.getquer.paycore.transfer_service.exception.OutboxRegistrationException;
 import com.getquer.paycore.transfer_service.outbox.OutboxPublisher;
+import com.getquer.paycore.transfer_service.outbox.OutboxRetryPublish;
 import com.getquer.paycore.transfer_service.outbox.OutboxService;
 import com.getquer.paycore.transfer_service.repository.OutboxEventRepository;
 import com.getquer.paycore.transfer_service.repository.TransferRepository;
@@ -56,6 +57,9 @@ class OutboxResilienceIntegrationTest {
 
     @Autowired
     private OutboxPublisher outboxPublisher;
+
+    @Autowired
+    private OutboxRetryPublish outboxRetryPublish;
 
     @Autowired
     private TransferRepository transferRepository;
@@ -137,7 +141,7 @@ class OutboxResilienceIntegrationTest {
         outboxEventRepository.save(afterFailure);
         reset(kafkaTemplate);
 
-        outboxPublisher.publish();
+        outboxRetryPublish.publishRetries();
 
         OutboxEvent afterRecovery = outboxEventRepository.findById(afterFailure.getEventId()).orElseThrow();
         assertEquals(OutboxEventStatus.PUBLISHED, afterRecovery.getStatus());
@@ -164,20 +168,21 @@ class OutboxResilienceIntegrationTest {
                 .payload("{\"operationId\":\"" + operationId + "\"}")
                 .status(OutboxEventStatus.PENDING)
                 .attemptCount(4)
+                .nextRetryAt(Instant.now().minusSeconds(1))
                 .build());
 
         CompletableFuture failedFuture = new CompletableFuture<>();
         failedFuture.completeExceptionally(new ExecutionException("Kafka still down", new RuntimeException()));
         doReturn(failedFuture).when(kafkaTemplate).send(anyString(), anyString(), anyString());
 
-        outboxPublisher.publish();
+        outboxRetryPublish.publishRetries();
 
         OutboxEvent failed = outboxEventRepository.findById(event.getEventId()).orElseThrow();
         assertEquals(OutboxEventStatus.FAILED, failed.getStatus());
         assertEquals(5, failed.getAttemptCount());
         assertNotNull(failed.getLastError());
-        assertTrue(outboxEventRepository.findTransfersToSend().isEmpty());
-        assertEquals(TransferStatus.CREATED, transferRepository.findById(operationId).orElseThrow().getStatus());
+        assertTrue(outboxEventRepository.findRetryTransfersToSend().isEmpty());
+        assertEquals(TransferStatus.FAILED, transferRepository.findById(operationId).orElseThrow().getStatus());
     }
 
     @Test

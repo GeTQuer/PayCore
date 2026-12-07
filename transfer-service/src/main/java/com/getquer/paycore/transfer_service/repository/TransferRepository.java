@@ -55,5 +55,23 @@ public interface TransferRepository extends JpaRepository<Transfer, UUID> {
             """, nativeQuery = true)
     Optional<TransferStatus> findStatusByOperationId(@Param("operationId") UUID operationId);
 
+    @Modifying
+    @Query(value = """
+            UPDATE transfers
+            SET status = :status,
+                error_message = CASE
+                                    WHEN :status = 'FAILED' THEN :lastError
+                                    ELSE NULL
+                                END,
+                updated_at = CURRENT_TIMESTAMP,
+                version = version + 1
+            WHERE operation_id = :operationId
+              AND status NOT IN ('SUCCESS', 'FAILED')
+            """, nativeQuery = true)
+    int markDone(
+            @Param("status") String status,
+            @Param("operationId") UUID operationId,
+            @Param("lastError") String lastError
+    );
 
 }
