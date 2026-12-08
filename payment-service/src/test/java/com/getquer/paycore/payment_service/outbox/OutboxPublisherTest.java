@@ -10,6 +10,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.SendResult;
+import org.springframework.transaction.support.SimpleTransactionStatus;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
@@ -36,13 +39,19 @@ class OutboxPublisherTest {
     private CompletableFuture<SendResult<String, String>> acknowledgement;
 
     private final JsonMapper mapper = JsonMapper.builder().build();
+    private final TransactionTemplate transactionTemplate = new TransactionTemplate() {
+        @Override
+        public <T> T execute(TransactionCallback<T> action) {
+            return action.doInTransaction(new SimpleTransactionStatus());
+        }
+    };
     private final UUID eventId = UUID.randomUUID();
     private final UUID operationId = UUID.randomUUID();
     private OutboxPublisher publisher;
 
     @BeforeEach
     void setUp() {
-        publisher = new OutboxPublisher(kafkaTemplate, outboxRepository, mapper);
+        publisher = new OutboxPublisher(kafkaTemplate, outboxRepository, mapper, transactionTemplate);
     }
 
     @Test
@@ -62,7 +71,7 @@ class OutboxPublisherTest {
         var payload = ArgumentCaptor.forClass(String.class);
         var calls = inOrder(kafkaTemplate, acknowledgement, outboxRepository);
         calls.verify(kafkaTemplate).send(eq("payment-results"), eq(operationId.toString()), payload.capture());
-        calls.verify(acknowledgement).get(5, TimeUnit.SECONDS);
+        calls.verify(acknowledgement).get(2, TimeUnit.SECONDS);
         calls.verify(outboxRepository).markPublishedAt(eventId);
         assertThat(mapper.readTree(payload.getValue())).isEqualTo(mapper.readTree("""
                 {"eventId":"%s","operationId":"%s","status":"SUCCESS"}

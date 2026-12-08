@@ -55,9 +55,11 @@ public class JdbcOutboxRepository implements OutboxRepository {
     public int markPublishedAt(UUID eventId) {
         return jdbcTemplate.update(
                 """
-                    UPDATE outbox_events
+                     UPDATE outbox_events
                     SET published_at = CURRENT_TIMESTAMP
-                    WHERE event_id = ? and published_at is NULL
+                    WHERE event_id = ?
+                      AND published_at IS NULL
+                    
                     """,
                 eventId
         );

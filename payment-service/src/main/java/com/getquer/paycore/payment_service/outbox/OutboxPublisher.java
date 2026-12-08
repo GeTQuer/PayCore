@@ -9,9 +9,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -27,10 +29,17 @@ public class OutboxPublisher {
     private final KafkaTemplate<String,String> kafkaTemplate;
     private final OutboxRepository outboxRepository;
     private final ObjectMapper objectMapper;
+    private final TransactionTemplate transactionTemplate;
 
-    @Transactional
     public void publish(){
-        var events = outboxRepository.findToPublish();
+        List<OutboxEntity> events = transactionTemplate.execute(e->{
+            var finded = outboxRepository.findToPublish();
+
+            return finded;
+        });
+        if (events == null || events.isEmpty())
+            return;
+        
         log.info("Начинаем публикацию событий");
         for (OutboxEntity event: events){
             var result = new PaymentResult(
@@ -39,15 +48,21 @@ public class OutboxPublisher {
                     event.getStatus(),
                     event.getLastError()
             );
+            String payload;
+            try {
+                payload = objectMapper.writeValueAsString(result);
+            } catch (JacksonException e) {
+                log.error("Ошибка сериализации события: eventId={}", event.getEventId(), e);
+                continue;
+            }
             try{
-                String payload = objectMapper.writeValueAsString(result);
 
                 kafkaTemplate.send(
                         TOPIC,
                         event.getOperationId().toString(),
                         payload
-                ).get(5, TimeUnit.SECONDS);;
-
+                ).get(2, TimeUnit.SECONDS);
+                //Добавить ретраи для упавших событий (сетевой сбой, сервис упал)
             }catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 return;
@@ -57,8 +72,10 @@ public class OutboxPublisher {
             }
 
             try {
-                int updated = outboxRepository.markPublishedAt(event.getEventId());
-                if (updated == 1) {
+                Integer updated = transactionTemplate.execute(
+                        status -> outboxRepository.markPublishedAt(event.getEventId())
+                );
+                if (Integer.valueOf(1).equals(updated)) {
                     log.info("Результат опубликован: eventId={}", event.getEventId());
                 } else {
                     log.debug("Метка публикации не обновилась: eventId={}", event.getEventId());

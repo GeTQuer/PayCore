@@ -43,7 +43,7 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, UUID> 
                     WHERE status = 'PENDING'
                       AND next_retry_at IS NULL
                     ORDER BY created_at
-                    LIMIT 10
+                    LIMIT 20
                     FOR UPDATE SKIP LOCKED
                     """,
             nativeQuery = true
@@ -54,11 +54,11 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, UUID> 
             value = """
                     SELECT *
                     FROM outbox_events
-                    WHERE status = 'PENDING'
+                    WHERE status in ('PENDING','PROCESSING')
                       AND next_retry_at IS NOT NULL
                       AND next_retry_at <= CURRENT_TIMESTAMP
                     ORDER BY next_retry_at
-                    LIMIT 10
+                    LIMIT 20
                     FOR UPDATE SKIP LOCKED
                     """,
             nativeQuery = true

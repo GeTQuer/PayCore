@@ -20,24 +20,6 @@ public class TransferStatusEventListener {
 
     private final TransferRepository transferRepository;
 
-    @EventListener
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void markFailed(OutboxFailedEvent failedEvent){
-        if (!"payment-commands".equals(failedEvent.topic())){
-            return;
-        }
-        log.warn(
-                "Не смогли опубликовать событие = {} для операции = {}",
-                failedEvent.eventId(),
-                failedEvent.operationId()
-        );
-        transferRepository.markDone(
-                TransferStatus.FAILED.name(),
-                failedEvent.operationId(),
-                failedEvent.lastError()
-        );
-    }
-
 
     @EventListener
     @Transactional(propagation = Propagation.MANDATORY)

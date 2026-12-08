@@ -28,3 +28,8 @@ spring:
       acks: all
       properties:
         enable.idempotence: true
+    consumer:
+      group-id: transfer-service
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer

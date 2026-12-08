@@ -1,7 +1,7 @@
 package com.getquer.paycore.transfer_service.consumer;
 
+import com.getquer.paycore.transfer_service.exception.TransferNotFoundException;
 import com.getquer.paycore.transfer_service.repository.TransferRepository;
-import com.getquer.paycore.transfer_service.service.TransferService;
 import com.getquer.paycore.transfer_service.status.PaymentResultStatus;
 import com.getquer.paycore.transfer_service.status.TransferStatus;
 import lombok.RequiredArgsConstructor;
@@ -19,7 +19,6 @@ import java.util.UUID;
 @Slf4j
 @RequiredArgsConstructor
 public class PaymentResultListener {
-    private final TransferService transferService;
     private final TransferRepository transferRepository;
     private final ObjectMapper objectMapper;
 
@@ -30,7 +29,7 @@ public class PaymentResultListener {
     @Transactional
     public void consume(ConsumerRecord<String, String> record){
         log.info(
-                "Received payment command: topic={}, partition={}, offset={}, key={}",
+                "Received payment result: topic={}, partition={}, offset={}, key={}",
                 record.topic(),
                 record.partition(),
                 record.offset(),
@@ -48,7 +47,9 @@ public class PaymentResultListener {
         }
 
         var transfer = transferRepository.findById(result.operationId())
-                .orElseThrow();
+                .orElseThrow(() -> new TransferNotFoundException(
+                        "Операция с идентификатором " + result.operationId() + " не найдена"
+                ));
 
         if (transfer.getStatus() == TransferStatus.SUCCESS || transfer.getStatus() == TransferStatus.FAILED) {
             log.info("Операция operationId={} уже в финальном статусе {}, пропускаем eventId={}",
