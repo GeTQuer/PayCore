@@ -1,233 +1,250 @@
-# PayCore Payment Service
+# PayCore
 
-PayCore — учебная платёжная платформа для практики с транзакциями PostgreSQL и распределёнными системами. Payment Service управляет счетами, выполняет пополнения, списания и переводы и хранит историю успешно выполненных операций.
+Учебная платёжная система на **Java 25, Spring Boot 4 и PostgreSQL 17**. Два сервиса обмениваются командами и результатами через Apache Kafka. Проект показывает, как провести перевод между счетами, если клиент повторяет запрос, сообщения приходят повторно, а несколько операций одновременно меняют баланс.
 
-## Архитектура и данные
+[Быстрый старт](#быстрый-старт) · [Пример перевода](#пример-перевода) · [API](#api) · [Тесты](#тесты) · [Ограничения](#ограничения)
 
-Сервис использует Java 25, Spring Boot 4.0.10, Spring MVC, Jakarta Bean Validation, Lombok и Actuator. Maven Wrapper закрепляет версию Maven. Пакет `account` отвечает за счета и стратегии операций, `operation` — за REST API команд и хранение истории. `AccountService.execute()` выполняет все финансовые команды. Репозитории используют JdbcTemplate, явный SQL и RowMapper.
+## Архитектура
 
-- `accounts` хранит UUID счёта, внешний UUID владельца, баланс `NUMERIC(19,2)`, валюту, статус и отметки времени. Владелец может иметь несколько счетов в одной валюте. Ограничения PostgreSQL проверяют баланс, валюту и статус, триггер запрещает изменение валюты.
-- `payment_operations` хранит UUID операции, ссылки на счета участников, тип, сумму, валюту и время создания. CHECK проверяет положительность суммы и сочетание участников для каждого типа операции. Индексы ускоряют поиск по владельцу и внешним ключам участников.
-- Миграция 003 обновляет схему 001–002 с сохранением идентификаторов, балансов и истории. В ранней схеме сведений о владельце не было, поэтому для старых записей `owner_id` заполняется UUID самого счёта, а `updated_at` — значением `created_at`. При наличии внешнего справочника владельцев старые записи потребуют отдельного сопоставления.
+```mermaid
+flowchart LR
+    C[Клиент] -->|Команда и запрос статуса| T[Transfer Service]
+    T <--> TD[(transfer_db)]
+    T -->|payment-commands| K1[Kafka]
+    K1 --> P[Payment Service]
+    P <--> PD[(account_db)]
+    P -->|payment-results| K2[Kafka]
+    K2 --> T
+    C -->|Счета и история операций| P
+```
 
-## Локальный запуск
+Оба направления используют один брокер Kafka. Локально сервисы работают с разными базами одного экземпляра PostgreSQL.
 
-Для запуска нужны JDK 25 и Docker с Compose. Скопируйте `.env.example` в `.env` в корне репозитория и задайте локальный пароль PostgreSQL в `PAYCORE_DB_PASSWORD`. Из корня репозитория запустите PostgreSQL и Kafka.
+| Компонент | Задачи | Технологии |
+| --- | --- | --- |
+| [Transfer Service](transfer-service/) | Принимает команды, хранит их состояние, публикует события и обрабатывает результаты | Spring MVC, Spring Data JPA, Kafka, Liquibase |
+| [Payment Service](payment-service/) | Управляет счетами, меняет балансы, ведёт историю выполненных операций | Spring MVC, JdbcTemplate, Kafka, Liquibase |
+
+### Как проходит перевод
+
+1. Клиент создаёт `operationId` и отправляет команду в Transfer Service. Сервис сохраняет перевод и событие Outbox в одной транзакции. Ответ **202 Accepted** означает, что сервис принял команду или нашёл её по идентификатору.
+2. Фоновый обработчик публикует команду в Kafka. После подтверждения публикации Transfer Service переводит операцию в `IN_PROGRESS`, если она ещё не завершена.
+3. Payment Service сохраняет сообщение в Inbox. При обработке он блокирует счета, проверяет валюту, статус и остаток, затем списывает и зачисляет средства.
+4. Изменения балансов, запись успешной операции, событие результата в Outbox и завершение Inbox фиксируются одной транзакцией Payment Service.
+5. Обработчик Outbox публикует результат в `payment-results`. Transfer Service находит команду по `operationId` и сохраняет `SUCCESS` или `FAILED`. Повторный результат для завершённой команды пропускается.
+
+[Обработка входящей команды](payment-service/src/main/java/com/getquer/paycore/payment_service/inbox/processor/InboxExecutionService.java) · [Публикация результата](payment-service/src/main/java/com/getquer/paycore/payment_service/outbox/OutboxPublisher.java)
+
+### Гарантии и границы транзакций
+
+| Сценарий | Механизм |
+| --- | --- |
+| Клиент повторил запрос после таймаута | Для той же операции клиент сохраняет прежний `operationId` и исходные параметры. Изменение параметров с тем же ключом считается конфликтом. |
+| Kafka повторно доставила команду | Inbox учитывает идентификатор события `eventId`. На уровне платёжной операции действует отдельная проверка `operationId`. |
+| Два перевода одновременно используют одну пару счетов | [Репозиторий счетов](payment-service/src/main/java/com/getquer/paycore/payment_service/account/repository/JdbcAccountRepository.java) выбирает строки в порядке UUID с `FOR NO KEY UPDATE`. Для обоих направлений порядок блокировки одинаков. |
+| Одна из частей перевода завершилась ошибкой | Транзакция PostgreSQL откатывает изменения обоих счетов. |
+| Kafka подтвердила отправку, а сохранение отметки о публикации не удалось | Возможна повторная публикация. Потребители должны учитывать дубликаты. |
+
+У сервисов нет общей транзакции между PostgreSQL и Kafka. Поэтому успешная операция может уже отображаться в Payment Service, пока Transfer Service ещё ожидает результат. Гарантия однократной доставки сообщений по всей цепочке отсутствует.
+
+## Быстрый старт
+
+Потребуются **JDK 25**, Git, Docker с Compose и PowerShell. Maven Wrapper есть в каждом сервисе. Приложения запускаются на хосте, Compose поднимает инфраструктуру.
+
+### 1. Подготовить окружение
+
+```powershell
+git clone https://github.com/GeTQuer/PayCore.git
+Set-Location PayCore
+java -version
+docker compose version
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+```
+
+Откройте `.env` и задайте собственный непустой пароль в `PAYCORE_DB_PASSWORD`. Для первого запуска оставьте имена баз из [шаблона](.env.example).
+
+```dotenv
+PAYCORE_DB_USERNAME=paycore
+PAYCORE_DB_PASSWORD=replace_with_local_password
+PAYMENT_DB_NAME=account_db
+TRANSFER_DB_NAME=transfer_db
+```
+
+Храните `.env` локально. [Скрипт инициализации PostgreSQL](docker/postgres/init.sql) создаёт именно `transfer_db` при первом запуске с пустым томом. Изменение имени в `.env` само по себе новую базу не создаёт.
+
+### 2. Запустить PostgreSQL и Kafka
 
 ```powershell
 docker compose up -d --wait postgres kafka
+docker compose ps
 ```
 
-В двух терминалах, открытых в корне репозитория, запустите сервисы. Каждый сервис применит свои миграции Liquibase.
+При необходимости запустите `docker compose up -d kafka-ui` и откройте [Kafka UI](http://localhost:8090). Redis присутствует в Compose, но для сценария ниже не требуется.
+
+### 3. Запустить сервисы
+
+Откройте два терминала в корне PayCore. Сначала запустите Transfer Service. Он объявляет топики Kafka, а автоматическое создание топиков на брокере отключено.
+
+**Терминал 1 · Transfer Service**
 
 ```powershell
-# Первый терминал
 Set-Location transfer-service
 .\mvnw.cmd spring-boot:run
 ```
 
+**Терминал 2 · Payment Service**
+
 ```powershell
-# Второй терминал
 Set-Location payment-service
 .\mvnw.cmd spring-boot:run
 ```
 
-Compose публикует PostgreSQL на порту 5432 и Kafka на 9092. PostgreSQL хранит данные в именованном томе.
+На Linux и macOS из соответствующего каталога можно выполнить `sh mvnw spring-boot:run`. Рабочий каталог важен, поскольку сервисы читают `../.env`. Liquibase применяет миграции при запуске.
 
-## Swagger UI
-
-| Сервис | Интерфейс | OpenAPI |
+| Сервис | Swagger UI | OpenAPI |
 | --- | --- | --- |
-| Payment Service | [Swagger UI](http://localhost:8080/swagger-ui.html) | [JSON](http://localhost:8080/v3/api-docs) |
-| Transfer Service | [Swagger UI](http://localhost:8081/swagger-ui.html) | [JSON](http://localhost:8081/v3/api-docs) |
+| Payment Service | [localhost:8080](http://localhost:8080/swagger-ui.html) | [JSON](http://localhost:8080/v3/api-docs) |
+| Transfer Service | [localhost:8081](http://localhost:8081/swagger-ui.html) | [JSON](http://localhost:8081/v3/api-docs) |
 
-### Сквозной сценарий через Kafka
+Для остановки нажмите Ctrl+C в терминалах приложений. Затем из корня выполните `docker compose down`. Именованные тома сохранятся.
 
-1. В Payment Service дважды вызовите `POST /api/v1/accounts` с валютой `RUB`. Откройте метод, нажмите **Try it out**, затем **Execute**. Скопируйте `uuid` каждого счёта из ответа. В примерах запросов заменяйте условные UUID счетов этими значениями.
-2. В Transfer Service вызовите `POST /api/v1/transfers/deposit`. Подставьте UUID первого счёта в `recipientUuid`, задайте новый `operationId` и сумму `100.00`. Ответ `202 Accepted` подтверждает приём команды. Дождитесь `200 OK` от `GET /api/v1/operations/{operationId}` в Payment Service с тем же идентификатором.
-3. В Transfer Service вызовите `POST /api/v1/transfers/transfer`. Задайте новый `operationId`, укажите `operationType: TRANSFER`, первый счёт как `senderUuid`, второй как `recipientUuid` и сумму `25.00`.
-4. В Payment Service проверьте перевод через `GET /api/v1/operations/{operationId}` и оба баланса через `GET /api/v1/accounts/{accountId}`. Ожидаемые остатки — `75.00` и `25.00`. Пока операция обрабатывается, её поиск может вернуть `404`.
-5. Повторите запрос перевода с тем же телом и `operationId`. Балансы должны остаться прежними. Измените сумму с тем же `operationId`, чтобы проверить `409 Conflict`.
+## Пример перевода
 
-В Transfer Service `GET /api/v1/transfers/{operationId}` показывает состояние команды. В текущей реализации `IN_PROGRESS` означает, что команда опубликована в Kafka. Исполнение проверяйте по истории операции и балансу в Payment Service.
-
-## HTTP API
-
-| Метод и путь | Назначение |
-| --- | --- |
-| `POST /api/v1/accounts` | Создать счёт с нулевым балансом. Передайте UUID владельца в `ownerId` и код валюты в `currency`. |
-| `GET /api/v1/accounts/{accountId}` | Получить счёт. |
-| `GET /api/v1/accounts?ownerId={ownerId}` | Получить счета владельца. |
-| `PATCH /api/v1/accounts/{accountId}/status` | Изменить статус. Тело `{"status":"BLOCKED"}` или `{"status":"ACTIVE"}`. |
-| `POST /api/v1/operations/deposit` | Пополнить счёт. Передайте `operationId`, `recipientUuid` и `amount`. |
-| `POST /api/v1/operations/withdraw` | Списать средства. Передайте `operationId`, `senderUuid` и `amount`. |
-| `POST /api/v1/operations/transfer` | Перевести средства. Передайте `operationId`, `senderUuid`, `recipientUuid` и `amount`. |
-| `GET /api/v1/operations/{operationId}` | Получить выполненную операцию. |
-| `GET /actuator/health` | Проверить состояние приложения и БД. |
-
-Сумма должна быть положительной, меньше `100000000000000000` и содержать до двух значащих знаков после запятой. Поддерживаются RUB, USD и EUR. Для перевода оба счёта должны быть в одной валюте.
-
-Создание счёта возвращает `201 Created` и `Location`. Изменение статуса возвращает `200 OK` с `{"result":"UPDATED"}` или `{"result":"UNCHANGED"}`. Успешная платёжная операция возвращает `200 OK`. Ошибки возвращаются как `application/problem+json` с полями `status`, `detail` и `code`. Ошибки входных данных возвращают `400`, отсутствующие ресурсы — `404`, конфликты и отказы обновления баланса — `409`, несовпадение валют — `422`.
-
-### Пример запросов в PowerShell
+В третьем терминале PowerShell выполните блок целиком. Он создаёт два новых счёта, пополняет первый на 100 RUB и переводит 25 RUB на второй. Повторный запрос использует тот же идентификатор перевода.
 
 ```powershell
-$base = 'http://localhost:8080/api/v1'
-$owner = [guid]::NewGuid()
-$body = @{ ownerId = $owner; currency = 'RUB' } | ConvertTo-Json
-$sender = Invoke-RestMethod "$base/accounts" -Method Post -ContentType 'application/json' -Body $body
-$recipient = Invoke-RestMethod "$base/accounts" -Method Post -ContentType 'application/json' -Body $body
-$deposit = @{ operationId = [guid]::NewGuid(); recipientUuid = $sender.uuid; amount = 100.25 } | ConvertTo-Json
-Invoke-RestMethod "$base/operations/deposit" -Method Post -ContentType 'application/json' -Body $deposit
+$payment = 'http://localhost:8080/api/v1'
+$transfers = 'http://localhost:8081/api/v1/transfers'
 
-$operationId = [guid]::NewGuid()
+function Send-PayCoreRequest($uri, $payload) {
+    Invoke-RestMethod -Method Post -Uri $uri -ContentType 'application/json' -Body ($payload | ConvertTo-Json)
+}
+
+function Wait-PayCoreResult($operationId) {
+    $deadline = (Get-Date).AddSeconds(90)
+    do {
+        $result = Invoke-RestMethod "$transfers/$operationId"
+        if ($result.status -eq 'SUCCESS') { return $result }
+        if ($result.status -eq 'FAILED') { throw "FAILED $operationId $($result.errorMessage)" }
+        Start-Sleep -Seconds 1
+    } while ((Get-Date) -lt $deadline)
+    throw "Timeout $operationId, status = $($result.status)"
+}
+
+$source = Send-PayCoreRequest "$payment/accounts" @{ ownerId = [guid]::NewGuid().ToString(); currency = 'RUB' }
+$target = Send-PayCoreRequest "$payment/accounts" @{ ownerId = [guid]::NewGuid().ToString(); currency = 'RUB' }
+
+$deposit = @{
+    operationId = [guid]::NewGuid().ToString()
+    recipientUuid = $source.uuid
+    amount = 100
+}
+Send-PayCoreRequest "$transfers/deposit" $deposit
+Wait-PayCoreResult $deposit.operationId
+
 $transfer = @{
-    operationId = $operationId
-    senderUuid = $sender.uuid
-    recipientUuid = $recipient.uuid
-    amount = 25.50
-} | ConvertTo-Json
-Invoke-RestMethod "$base/operations/transfer" -Method Post -ContentType 'application/json' -Body $transfer
-Invoke-RestMethod "$base/operations/$operationId"
-Invoke-RestMethod "$base/accounts?ownerId=$owner"
-```
-
-## Транзакции и идемпотентность
-
-Инициатор команды создаёт `operationId` один раз и использует его для повторов. Сервис сверяет тип, участников и числовое значение суммы с сохранённой командой. Совпадающий повтор получает сохранённую операцию без проверки текущего состояния счёта. Изменение параметров при том же UUID возвращает `409 IDEMPOTENCY_CONFLICT`.
-
-В одной транзакции `READ COMMITTED` сервис регистрирует операцию через `INSERT … ON CONFLICT DO NOTHING` и выполняет стратегию. При конкурентном дубликате следующий SELECT читает уже сохранённый результат победившей транзакции. Любая ошибка откатывает запись истории и все обновления балансов. Пополнение и списание изменяют баланс одним SQL UPDATE. Изменение статуса блокирует строку и определяет результат в одном SQL-операторе.
-
-Перевод захватывает блокировки двух счетов в порядке UUID через `FOR NO KEY UPDATE`. Проверки внешних ключей при регистрации операции берут `KEY SHARE`, совместимую с этой блокировкой. Порядок захвата снижает риск взаимной блокировки между встречными переводами. PostgreSQL сериализует конкурирующие изменения баланса на уровне строк.
-
-## Проверки
-
-В каталоге `payment-service` выполните `.\mvnw.cmd test`. Unit-тесты используют JUnit Jupiter, Mockito и AssertJ. При доступном Docker интеграционные тесты запускают PostgreSQL 17 через Testcontainers и `@ServiceConnection` и проверяют миграции, REST и откат. Без Docker эти тесты пропускаются.
-
-### Подготовка счетов с AccountFixtures
-
-Импортируйте `TestcontainersConfiguration` в свой `@SpringBootTest` и внедрите `AccountFixtures`. У fixture-тестов отключён параллельный запуск JUnit. При его включении используйте общий `@ResourceLock("paycore_test")` во всех тестовых классах, работающих с этими таблицами. `create()` записывает и фиксирует данные в отдельной транзакции. `clear()` очищает обе таблицы в `@AfterEach`. Оба метода проверяют имя базы `paycore_test`.
-
-```java
-@Autowired
-AccountFixtures fixtures;
-
-@AfterEach
-void clearFixtures() {
-    fixtures.clear();
+    operationId = [guid]::NewGuid().ToString()
+    operationType = 'TRANSFER'
+    senderUuid = $source.uuid
+    recipientUuid = $target.uuid
+    amount = 25
 }
+Send-PayCoreRequest "$transfers/transfer" $transfer
+Wait-PayCoreResult $transfer.operationId
+Send-PayCoreRequest "$transfers/transfer" $transfer
 
-@Test
-void prepareTransferAccounts() {
-    Account sender = fixtures.activeRub1000();
-    Account recipient = fixtures.secondActiveRub();
-    PaymentCommand command = new PaymentCommand(
-            UUID.randomUUID(), OperationType.TRANSFER,
-            sender.getUuid(), recipient.getUuid(), new BigDecimal("25.00")
-    );
-    // Передайте command в сценарий теста.
-}
+Invoke-RestMethod "$payment/operations/$($transfer.operationId)"
+$a = Invoke-RestMethod "$payment/accounts/$($source.uuid)"
+$b = Invoke-RestMethod "$payment/accounts/$($target.uuid)"
+if ($a.balance -ne 75 -or $b.balance -ne 25) { throw "Unexpected balances: $($a.balance), $($b.balance)" }
+$a, $b | Format-Table uuid, balance, currency
 ```
 
-## Границы MVP
+Ожидаемые остатки после повтора — **75 RUB** и **25 RUB**. Для новой операции создайте новый UUID. При таймауте сначала запросите статус по прежнему UUID. Повторный запуск всего блока создаст другую пару счетов.
 
-Это учебный проект для локального запуска. Payment Service обрабатывает прямые REST-запросы и команды из Transfer Service через Kafka. Аутентификация, конвертация валют и финансовый реестр остаются за пределами MVP.
+Для ручных запросов из IntelliJ IDEA есть [request.http](request.http). Замените UUID счетов в примерах значениями из ответов Payment Service.
 
-## Файлы MVP
+## API
 
-В дереве показаны файлы реализации, конфигурации и тестов. Путь базового Java-пакета сокращён.
+Базовый путь обоих сервисов — `/api/v1`. Для запросов с телом используйте `Content-Type: application/json`. Идентификаторы передаются в формате UUID, суммы — положительными числами с точностью до двух знаков после запятой.
 
-```text
-├── payment-service/
-│   └── src/
-│       ├── main/
-│       │   ├── java/
-│       │   │   └── com.getquer.paycore.payment_service/
-│       │   │       ├── account/
-│       │   │       │   ├── controller/
-│       │   │       │   │   └── AccountController.java
-│       │   │       │   ├── dto/
-│       │   │       │   │   ├── AccountResponse.java
-│       │   │       │   │   ├── CreateAccountRequest.java
-│       │   │       │   │   └── UpdateAccountStatusRequest.java
-│       │   │       │   ├── entity/
-│       │   │       │   │   └── Account.java
-│       │   │       │   ├── enums/
-│       │   │       │   │   ├── AccountStatus.java
-│       │   │       │   │   └── AccountUpdateResult.java
-│       │   │       │   ├── exceptions/
-│       │   │       │   │   ├── AccountNotActiveException.java
-│       │   │       │   │   ├── AccountNotFoundException.java
-│       │   │       │   │   ├── BalanceUpdateRejectedException.java
-│       │   │       │   │   ├── CurrencyMismatchException.java
-│       │   │       │   │   ├── InsufficientFundsException.java
-│       │   │       │   │   ├── InvalidAmountException.java
-│       │   │       │   │   ├── SelfTransferException.java
-│       │   │       │   │   └── TransferFailedException.java
-│       │   │       │   ├── repository/
-│       │   │       │   │   ├── mapper/
-│       │   │       │   │   │   └── AccountRowMapper.java
-│       │   │       │   │   ├── AccountRepository.java
-│       │   │       │   │   └── JdbcAccountRepository.java
-│       │   │       │   └── service/
-│       │   │       │       ├── strategy/
-│       │   │       │       │   ├── DepositStrategy.java
-│       │   │       │       │   ├── PaymentStrategy.java
-│       │   │       │       │   ├── TransferStrategy.java
-│       │   │       │       │   └── WithdrawStrategy.java
-│       │   │       │       └── AccountService.java
-│       │   │       ├── common/
-│       │   │       │   ├── enums/
-│       │   │       │   │   └── Currency.java
-│       │   │       │   └── exception/
-│       │   │       │       └── GlobalExceptionHandler.java
-│       │   │       ├── operation/
-│       │   │       │   ├── controller/
-│       │   │       │   │   └── PaymentOperationController.java
-│       │   │       │   ├── dto/
-│       │   │       │   │   ├── DepositRequest.java
-│       │   │       │   │   ├── PaymentOperationResponse.java
-│       │   │       │   │   ├── TransferRequest.java
-│       │   │       │   │   └── WithdrawRequest.java
-│       │   │       │   ├── entity/
-│       │   │       │   │   └── PaymentOperation.java
-│       │   │       │   ├── enums/
-│       │   │       │   │   └── OperationType.java
-│       │   │       │   ├── exceptions/
-│       │   │       │   │   ├── IdempotencyConflictException.java
-│       │   │       │   │   ├── InvalidPaymentCommandException.java
-│       │   │       │   │   └── OperationNotFoundException.java
-│       │   │       │   └── repository/
-│       │   │       │       ├── mapper/
-│       │   │       │       │   └── PaymentOperationRowMapper.java
-│       │   │       │       ├── JdbcPaymentOperationRepository.java
-│       │   │       │       └── PaymentOperationRepository.java
-│       │   │       └── PaymentCommand.java
-│       │   └── resources/
-│       │       ├── db/
-│       │       │   └── changelog/
-│       │       │       ├── 001-create-accounts.sql
-│       │       │       ├── 002-create-payment-operations.sql
-│       │       │       ├── 003-align-payment-schema.sql
-│       │       │       └── db.changelog-master.yml
-│       │       └── application.yml
-│       └── test/
-│           ├── java/
-│           │   └── com.getquer.paycore.payment_service/
-│           │       ├── account/
-│           │       │   └── service/
-│           │       │       ├── strategy/
-│           │       │       │   └── PaymentStrategiesTest.java
-│           │       │       └── AccountServiceTest.java
-│           │       ├── common/
-│           │       │   └── exception/
-│           │       │       └── GlobalExceptionHandlerTest.java
-│           │       ├── testing/
-│           │       │   └── AccountFixtures.java
-│           │       ├── PaymentServiceApplicationTests.java
-│           │       └── TestcontainersConfiguration.java
-│           └── resources/
-│               └── junit-platform.properties
-├── README.md
-└── docker-compose.yml
+### Transfer Service · порт 8081
+
+| Метод | Путь | Поля JSON или результат |
+| --- | --- | --- |
+| POST | `/transfers/deposit` | `operationId`, `recipientUuid`, `amount` |
+| POST | `/transfers/withdraw` | `operationId`, `senderUuid`, `amount` |
+| POST | `/transfers/transfer` | `operationId`, `operationType: "TRANSFER"`, `senderUuid`, `recipientUuid`, `amount` |
+| GET | `/transfers/{operationId}` | Состояние команды, реквизиты и поле `errorMessage` |
+
+### Payment Service · порт 8080
+
+| Метод | Путь | Поля JSON или результат |
+| --- | --- | --- |
+| POST | `/accounts` | `ownerId`, `currency`. Новый счёт имеет нулевой баланс. |
+| GET | `/accounts/{accountId}` | Счёт, валюта, статус и баланс |
+| GET | `/accounts?ownerId={ownerId}` | Счета владельца |
+| PATCH | `/accounts/{accountId}/status` | `{"status":"BLOCKED"}` или `{"status":"ACTIVE"}` |
+| POST | `/operations/deposit` | `operationId`, `recipientUuid`, `amount` |
+| POST | `/operations/withdraw` | `operationId`, `senderUuid`, `amount` |
+| POST | `/operations/transfer` | `operationId`, `senderUuid`, `recipientUuid`, `amount` |
+| GET | `/operations/{operationId}` | Выполненная операция |
+
+Валюты счетов — `RUB`, `USD`, `EUR`. Для перевода нужны два разных активных счёта в одной валюте. Конвертация не предусмотрена.
+
+Прямой вызов `/operations/*` выполняет операцию синхронно в Payment Service. Для проверки всей цепочки через Kafka отправляйте команды в `/transfers/*`. Пока команда обрабатывается, поиск операции в Payment Service может вернуть `404`.
+
+## Повторные попытки и сбои
+
+| Обработчик | Поведение текущей реализации |
+| --- | --- |
+| Первичная публикация команд | Transfer Service выбирает до 20 новых событий. Пауза между завершением прохода и следующим запуском — 10 секунд. |
+| Повторная публикация команд | Четыре воркера выбирают до 20 событий каждый. После завершения группы планировщик ждёт 5 секунд. При захвате `PROCESSING` получает срок повторной обработки 60 секунд. |
+| Обработка Inbox | Payment Service проверяет готовые события с паузой 5 секунд. Для ошибок, переданных в `recordFailure`, пятая неудача переводит событие в `FAILED` и создаёт исходящий результат. Ошибки доступа к БД обрабатываются отдельно. |
+| Публикация результатов | Payment Service выбирает до 20 событий без `published_at`. После подтверждения Kafka записывает время публикации. |
+| Чтение результатов | Для повторяемых ошибок Kafka Consumer настроены три повтора с паузой 1 секунду. Для необрабатываемых результатов предусмотрен топик `payment-results.DLT`. |
+
+Параметры можно проверить в [планировщиках Transfer Service](transfer-service/src/main/java/com/getquer/paycore/transfer_service/outbox/), [обработчике результатов](transfer-service/src/main/java/com/getquer/paycore/transfer_service/consumer/PaymentResultListener.java) и [Inbox Payment Service](payment-service/src/main/java/com/getquer/paycore/payment_service/inbox/).
+
+## Тесты
+
+Нужны работающий Docker, JDK 25 и подготовленный файл `.env`. В каждом модуле свой Maven Wrapper. Из корня репозитория выполните команды по очереди.
+
+```powershell
+Push-Location payment-service
+try { .\mvnw.cmd clean verify } finally { Pop-Location }
+
+Push-Location transfer-service
+try { .\mvnw.cmd clean verify } finally { Pop-Location }
 ```
+
+В тестовой конфигурации Payment Service используется PostgreSQL через Testcontainers, а автозапуск внешнего Kafka Listener отключён. В Transfer Service настроены контейнеры Kafka и PostgreSQL. Отдельные тесты модулей не заменяют сквозную проверку двух запущенных сервисов.
+
+| Где смотреть | Что проверяют тесты |
+| --- | --- |
+| [ConcurrentTransferTest](payment-service/src/test/java/com/getquer/paycore/payment_service/concurrency/ConcurrentTransferTest.java) | Встречные переводы, смешанные операции, итоговые балансы и записи в истории |
+| [ConcurrentWithdrawTest](payment-service/src/test/java/com/getquer/paycore/payment_service/concurrency/ConcurrentWithdrawTest.java) | Попытки параллельно списать больше доступного остатка |
+| [ConcurrentIdempotencyTest](payment-service/src/test/java/com/getquer/paycore/payment_service/concurrency/ConcurrentIdempotencyTest.java) | Конкурентные команды с одинаковым идентификатором |
+| [TransferIntegrationTest](transfer-service/src/test/java/com/getquer/paycore/transfer_service/TransferIntegrationTest.java) | Регистрация платёжных команд в Transfer Service |
+| [OutboxResilienceIntegrationTest](transfer-service/src/test/java/com/getquer/paycore/transfer_service/OutboxResilienceIntegrationTest.java) | Обработка сбоев публикации Outbox |
+
+Для запуска только теста переводов из каталога `payment-service` выполните `.\mvnw.cmd "-Dtest=ConcurrentTransferTest" test`.
+
+## Диагностика
+
+| Симптом | Что проверить |
+| --- | --- |
+| Maven сообщает, что версия Java 25 не поддерживается | В каталоге модуля выполните `.\mvnw.cmd -v`. Проверьте JDK в `JAVA_HOME` и в настройках IDE. |
+| Приложение не находит `.env` | Проверьте имя файла, расположение в корне и рабочий каталог модуля. |
+| PostgreSQL не находит `transfer_db` | Для существующего тома проверьте список баз командой `docker compose exec postgres psql -U paycore -d account_db -c "\l"` при стандартных именах. Инициализация при повторном старте не выполняется. |
+| Команда долго остаётся в `CREATED` | Проверьте запуск Transfer Service, доступность Kafka на 9092 и публикацию в `payment-commands`. |
+| Команда долго остаётся в `IN_PROGRESS` | Найдите `operationId` в логах обоих приложений. Проверьте историю платежей, затем топики `payment-results` и `payment-results.DLT`. |
+
+## Ограничения
+
+- В Payment Service блокировка `FOR UPDATE SKIP LOCKED` действует до конца транзакции выборки. Пока Kafka не подтвердила публикацию и отметка не записана, другой экземпляр может получить то же событие.
+- В Transfer Service повторная обработка использует `next_retry_at`. Поздний результат предыдущей попытки может изменить состояние уже повторно захваченного события. Для защиты нужна проверка владельца или версии захвата при сохранении.
+- Локальная конфигурация включает один брокер Kafka с фактором репликации 1. Она предназначена для разработки и не проверяет отказоустойчивость кластера.
+
+Дальнейшие изменения описаны в [ROADMAP.md](ROADMAP.md).
+
