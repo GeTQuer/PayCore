@@ -12,6 +12,7 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 @Entity
@@ -58,4 +59,10 @@ public class OutboxEvent {
 
     @Column(name = "last_error", columnDefinition = "TEXT")
     private String lastError;
+
+    public void claimForPublication() {
+        status = OutboxEventStatus.PROCESSING;
+        attemptCount++;
+        nextRetryAt = Instant.now().plusSeconds(60).truncatedTo(ChronoUnit.MICROS);
+    }
 }

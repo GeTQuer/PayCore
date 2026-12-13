@@ -1,13 +1,14 @@
 package com.getquer.paycore.transfer_service.outbox;
 
 import com.getquer.paycore.transfer_service.entity.OutboxEvent;
-import com.getquer.paycore.transfer_service.outbox.events.OutboxFailedEvent;
 import com.getquer.paycore.transfer_service.outbox.events.OutboxPublishedEvent;
 import com.getquer.paycore.transfer_service.repository.OutboxEventRepository;
 import com.getquer.paycore.transfer_service.status.OutboxEventStatus;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.support.TransactionCallback;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
@@ -16,6 +17,7 @@ import org.springframework.kafka.support.SendResult;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -35,8 +37,27 @@ class OutboxRetryPublishTest {
     @Mock
     private ApplicationEventPublisher publisher;
 
-    @InjectMocks
     private OutboxRetryPublish outboxRetryPublish;
+
+    @BeforeEach
+    void setUp() {
+        TransactionTemplate transactions = mock(TransactionTemplate.class);
+        when(transactions.execute(any())).thenAnswer(invocation -> {
+            TransactionCallback<?> callback = invocation.getArgument(0);
+            return callback.doInTransaction(null);
+        });
+        var service = new OutboxService(outboxRepository, new tools.jackson.databind.ObjectMapper(), publisher);
+        outboxRetryPublish = new OutboxRetryPublish(outboxRepository, kafkaTemplate, service, transactions);
+    }
+
+    private void stubCurrentClaim(OutboxEvent event) {
+        when(outboxRepository.findClaimForUpdate(eq(event.getEventId()), any(java.time.Instant.class)))
+                .thenAnswer(invocation -> {
+                    assertEquals(event.getNextRetryAt(), invocation.getArgument(1, java.time.Instant.class));
+                    assertEquals(0, event.getNextRetryAt().getNano() % 1000);
+                    return Optional.of(event);
+                });
+    }
 
     @Test
     void publishRetriesMarksEventPublishedAndEmitsPublishedEvent() {
@@ -51,6 +72,7 @@ class OutboxRetryPublishTest {
                 .nextRetryAt(Instant.now().minusSeconds(1))
                 .build();
 
+        stubCurrentClaim(event);
         when(outboxRepository.findRetryTransfersToSend()).thenReturn(List.of(event));
         when(kafkaTemplate.send("payment-commands", opId.toString(), "{}"))
                 .thenReturn(CompletableFuture.completedFuture(null));
@@ -65,7 +87,7 @@ class OutboxRetryPublishTest {
     }
 
     @Test
-    void publishRetriesMarksEventFailedAndEmitsFailedEventWhenMaxAttemptsReached() {
+    void publishRetriesSchedulesAnotherRetryAfterFifthFailure() {
         UUID opId = UUID.randomUUID();
         OutboxEvent event = OutboxEvent.builder()
                 .eventId(UUID.randomUUID())
@@ -77,6 +99,7 @@ class OutboxRetryPublishTest {
                 .nextRetryAt(Instant.now().minusSeconds(1))
                 .build();
 
+        stubCurrentClaim(event);
         when(outboxRepository.findRetryTransfersToSend()).thenReturn(List.of(event));
         CompletableFuture<SendResult<String, String>> failedFuture = new CompletableFuture<>();
         failedFuture.completeExceptionally(new ExecutionException("kafka down", new RuntimeException()));
@@ -84,10 +107,10 @@ class OutboxRetryPublishTest {
 
         outboxRetryPublish.publishRetries();
 
-        assertEquals(OutboxEventStatus.FAILED, event.getStatus());
+        assertEquals(OutboxEventStatus.PENDING, event.getStatus());
         assertEquals(5, event.getAttemptCount());
         assertNotNull(event.getLastError());
-        verify(publisher).publishEvent(new OutboxFailedEvent(
-                event.getEventId(), opId, "payment-commands", event.getLastError()));
+        assertNotNull(event.getNextRetryAt());
+        verifyNoInteractions(publisher);
     }
 }

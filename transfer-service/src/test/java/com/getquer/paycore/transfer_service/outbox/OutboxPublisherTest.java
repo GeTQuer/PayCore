@@ -6,7 +6,9 @@ import com.getquer.paycore.transfer_service.repository.OutboxEventRepository;
 import com.getquer.paycore.transfer_service.status.OutboxEventStatus;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.support.TransactionCallback;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
@@ -14,6 +16,7 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.SendResult;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -33,8 +36,27 @@ class OutboxPublisherTest {
     @Mock
     private ApplicationEventPublisher publisher;
 
-    @InjectMocks
     private OutboxPublisher outboxPublisher;
+
+    @BeforeEach
+    void setUp() {
+        TransactionTemplate transactions = mock(TransactionTemplate.class);
+        when(transactions.execute(any())).thenAnswer(invocation -> {
+            TransactionCallback<?> callback = invocation.getArgument(0);
+            return callback.doInTransaction(null);
+        });
+        var service = new OutboxService(outboxRepository, new tools.jackson.databind.ObjectMapper(), publisher);
+        outboxPublisher = new OutboxPublisher(outboxRepository, service, kafkaTemplate, transactions);
+    }
+
+    private void stubCurrentClaim(OutboxEvent event) {
+        when(outboxRepository.findClaimForUpdate(eq(event.getEventId()), any(java.time.Instant.class)))
+                .thenAnswer(invocation -> {
+                    assertEquals(event.getNextRetryAt(), invocation.getArgument(1, java.time.Instant.class));
+                    assertEquals(0, event.getNextRetryAt().getNano() % 1000);
+                    return Optional.of(event);
+                });
+    }
 
     @Test
     void publishDoesNothingWhenNoEventsPending() {
@@ -57,6 +79,7 @@ class OutboxPublisherTest {
                 .attemptCount(0)
                 .build();
 
+        stubCurrentClaim(event);
         when(outboxRepository.findTransfersToSend()).thenReturn(List.of(event));
         CompletableFuture<SendResult<String, String>> future = CompletableFuture.completedFuture(null);
         when(kafkaTemplate.send("payment-commands", opId.toString(), "{\"ok\":true}")).thenReturn(future);
@@ -70,7 +93,7 @@ class OutboxPublisherTest {
     }
 
     @Test
-    void publishSchedulesRetryWhenKafkaFailsAndAttemptsBelowMax() {
+    void publishSchedulesRetryWhenKafkaFails() {
         UUID opId = UUID.randomUUID();
         OutboxEvent event = OutboxEvent.builder()
                 .eventId(UUID.randomUUID())
@@ -81,6 +104,7 @@ class OutboxPublisherTest {
                 .attemptCount(0)
                 .build();
 
+        stubCurrentClaim(event);
         when(outboxRepository.findTransfersToSend()).thenReturn(List.of(event));
         CompletableFuture<SendResult<String, String>> failedFuture = new CompletableFuture<>();
         failedFuture.completeExceptionally(new ExecutionException("kafka down", new RuntimeException()));

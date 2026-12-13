@@ -1,6 +1,9 @@
 package com.getquer.paycore.transfer_service.outbox;
 
 import com.getquer.paycore.transfer_service.dto.PaymentCommandMessage;
+import com.getquer.paycore.transfer_service.entity.OutboxEvent;
+import org.springframework.context.ApplicationEventPublisher;
+import java.util.Optional;
 import com.getquer.paycore.transfer_service.dto.request.TransferCommand;
 import com.getquer.paycore.transfer_service.enums.OperationType;
 import com.getquer.paycore.transfer_service.exception.OutboxRegistrationException;
@@ -33,6 +36,24 @@ class OutboxServiceTest {
 
     @InjectMocks
     private OutboxService outboxService;
+
+    @Mock
+    private ApplicationEventPublisher publisher;
+
+    @Test
+    void ignoresBothOutcomesWhenAnotherWorkerReclaimedTheEvent() {
+        var event = OutboxEvent.builder().eventId(UUID.randomUUID()).build();
+        event.claimForPublication();
+        when(outboxRepository.findClaimForUpdate(event.getEventId(), event.getNextRetryAt()))
+                .thenReturn(Optional.empty());
+
+        outboxService.markPublished(event);
+        outboxService.markPending(event, "timeout");
+
+        verify(outboxRepository, org.mockito.Mockito.times(2))
+                .findClaimForUpdate(event.getEventId(), event.getNextRetryAt());
+        org.mockito.Mockito.verifyNoInteractions(publisher);
+    }
 
     @Test
     void registerSerializesMessageAndCallsRepository() {

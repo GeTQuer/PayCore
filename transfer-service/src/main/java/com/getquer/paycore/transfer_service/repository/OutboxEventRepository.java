@@ -8,7 +8,9 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Repository
@@ -64,4 +66,21 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, UUID> 
             nativeQuery = true
     )
     List<OutboxEvent> findRetryTransfersToSend();
+
+    @Query(
+            value = """
+                    SELECT *
+                    FROM outbox_events
+                    WHERE event_id = :id
+                      AND status = 'PROCESSING'
+                      AND next_retry_at = :expectedNextRetryAt
+                    FOR UPDATE
+                    """,
+            nativeQuery = true
+    )
+    Optional<OutboxEvent> findClaimForUpdate(
+            @Param("id") UUID id,
+            @Param("expectedNextRetryAt") Instant expectedNextRetryAt);
+
+
 }

@@ -56,7 +56,11 @@ public class OutboxService {
     }
     @Transactional
     public void markPublished(OutboxEvent event) {
-        var toUpdate = outboxRepository.findById(event.getEventId()).orElseThrow();
+        var claim = outboxRepository.findClaimForUpdate(event.getEventId(), event.getNextRetryAt());
+        if (claim.isEmpty()) {
+            return;
+        }
+        var toUpdate = claim.get();
         toUpdate.setStatus(OutboxEventStatus.PUBLISHED);
         toUpdate.setPublishedAt(Instant.now());
         toUpdate.setNextRetryAt(null);
@@ -70,8 +74,12 @@ public class OutboxService {
 
     }
     @Transactional
-    public void markPending(UUID eventId, String error) {
-        var toUpdate = outboxRepository.findById(eventId).orElseThrow();
+    public void markPending(OutboxEvent event, String error) {
+        var claim = outboxRepository.findClaimForUpdate(event.getEventId(), event.getNextRetryAt());
+        if (claim.isEmpty()) {
+            return;
+        }
+        var toUpdate = claim.get();
         toUpdate.setStatus(OutboxEventStatus.PENDING);
         toUpdate.setLastError(error);
         toUpdate.setNextRetryAt(Instant.now().plusSeconds(5));
