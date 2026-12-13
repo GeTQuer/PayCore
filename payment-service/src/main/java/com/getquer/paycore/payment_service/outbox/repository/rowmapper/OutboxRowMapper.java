@@ -1,5 +1,6 @@
 package com.getquer.paycore.payment_service.outbox.repository.rowmapper;
 
+import com.getquer.paycore.payment_service.outbox.OutboxPublishStatus;
 import com.getquer.paycore.payment_service.outbox.PaymentResultStatus;
 import com.getquer.paycore.payment_service.outbox.repository.OutboxEntity;
 import org.springframework.jdbc.core.RowMapper;
@@ -17,8 +18,10 @@ public class OutboxRowMapper implements RowMapper<OutboxEntity> {
                 .eventId(rs.getObject("event_id", UUID.class))
                 .operationId(rs.getObject("operation_id", UUID.class))
                 .status(PaymentResultStatus.valueOf(rs.getString("status")))
+                .publishStatus(OutboxPublishStatus.valueOf(rs.getString("publish_status")))
                 .lastError(rs.getString("last_error"))
                 .publishedAt(rs.getObject("published_at", OffsetDateTime.class))
+                .lockedUntil(rs.getObject("locked_until", OffsetDateTime.class))
                 .build();
     }
 }

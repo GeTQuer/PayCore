@@ -59,12 +59,10 @@ public class InboxService {
     }
 
     private void validateIdempotency(UUID eventId, String payload) {
-
+        log.debug("Дубль при вставке в БД: {}", eventId);
         if (!inboxEventRepository.isPayloadIdentical(eventId, payload)) {
             throw new IdempotencyConflictException(eventId);
         }
-
-        log.debug("Дубль при вставке в БД: {}", eventId);
     }
 
 

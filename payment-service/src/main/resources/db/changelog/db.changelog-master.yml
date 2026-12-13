@@ -20,3 +20,9 @@ databaseChangeLog:
   - include:
       file: 007-add-outbox-published-at.sql
       relativeToChangelogFile: true
+  - include:
+      file: 008-add-outbox-publish-status.sql
+      relativeToChangelogFile: true
+  - include:
+      file: 009-add-outbox-locked-until.sql
+      relativeToChangelogFile: true

@@ -33,7 +33,7 @@ public class OutboxPublisher {
 
     public void publish(){
         List<OutboxEntity> events = transactionTemplate.execute(e->{
-            var finded = outboxRepository.findToPublish();
+            var finded = outboxRepository.findToPublish(); // claim 60 seconds
 
             return finded;
         });
@@ -73,7 +73,8 @@ public class OutboxPublisher {
 
             try {
                 Integer updated = transactionTemplate.execute(
-                        status -> outboxRepository.markPublishedAt(event.getEventId())
+                        // снимаем claim 60 seconds
+                        status -> outboxRepository.markPublishedAt(event.getEventId(),event.getLockedUntil())
                 );
                 if (Integer.valueOf(1).equals(updated)) {
                     log.info("Результат опубликован: eventId={}", event.getEventId());

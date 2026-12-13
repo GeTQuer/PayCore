@@ -1,5 +1,6 @@
 package com.getquer.paycore.payment_service.outbox.repository;
 
+import com.getquer.paycore.payment_service.outbox.OutboxPublishStatus;
 import com.getquer.paycore.payment_service.outbox.PaymentResultStatus;
 import lombok.Builder;
 import lombok.Value;
@@ -14,6 +15,8 @@ public class OutboxEntity {
     UUID eventId;
     UUID operationId;
     PaymentResultStatus status;
+    OutboxPublishStatus publishStatus;
     @Nullable String lastError;
     @Nullable OffsetDateTime publishedAt;
+    @Nullable OffsetDateTime lockedUntil;
 }

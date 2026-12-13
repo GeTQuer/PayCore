@@ -64,7 +64,7 @@ class OutboxPublisherTest {
         when(outboxRepository.findToPublish()).thenReturn(List.of(event));
         when(kafkaTemplate.send(eq("payment-results"), eq(operationId.toString()), anyString()))
                 .thenReturn(acknowledgement);
-        when(outboxRepository.markPublishedAt(eventId)).thenReturn(1);
+        when(outboxRepository.markPublishedAt(eventId, event.getLockedUntil())).thenReturn(1);
 
         publisher.publish();
 
@@ -72,7 +72,7 @@ class OutboxPublisherTest {
         var calls = inOrder(kafkaTemplate, acknowledgement, outboxRepository);
         calls.verify(kafkaTemplate).send(eq("payment-results"), eq(operationId.toString()), payload.capture());
         calls.verify(acknowledgement).get(2, TimeUnit.SECONDS);
-        calls.verify(outboxRepository).markPublishedAt(eventId);
+        calls.verify(outboxRepository).markPublishedAt(eventId, event.getLockedUntil());
         assertThat(mapper.readTree(payload.getValue())).isEqualTo(mapper.readTree("""
                 {"eventId":"%s","operationId":"%s","status":"SUCCESS"}
                 """.formatted(eventId, operationId)));
@@ -97,6 +97,6 @@ class OutboxPublisherTest {
         assertThat(mapper.readTree(payload.getValue())).isEqualTo(mapper.readTree("""
                 {"eventId":"%s","operationId":"%s","status":"FAILED","lastError":"Payment failed"}
                 """.formatted(eventId, operationId)));
-        verify(outboxRepository, never()).markPublishedAt(eventId);
+        verify(outboxRepository, never()).markPublishedAt(eventId, event.getLockedUntil());
     }
 }
