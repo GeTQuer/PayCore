@@ -69,7 +69,8 @@ public class TransferService {
                 && command.amount() != null
                 && existing.getAmount().compareTo(command.amount()) == 0;
 
-        if (!sameType || !sameSender || !sameRecipient || !sameAmount) {
+        boolean sameCurrency = existing.getCurrency() == null || existing.getCurrency() == command.currency();
+        if (!sameCurrency || !sameType || !sameSender || !sameRecipient || !sameAmount) {
             log.warn("Конфликт идемпотентности для operationId={}: параметры запроса не совпадают с сохранёнными",
                     existing.getOperationId());
             throw new IdempotencyConflictException(
@@ -85,6 +86,7 @@ public class TransferService {
                 transfer.getSenderUuid(),
                 transfer.getRecipientUuid(),
                 transfer.getAmount(),
+                transfer.getCurrency(),
                 transfer.getStatus(),
                 transfer.getErrorMessage(),
                 transfer.getCreatedAt(),

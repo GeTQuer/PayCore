@@ -1,5 +1,6 @@
 package com.getquer.paycore.transfer_service;
 
+import com.getquer.paycore.transfer_service.enums.Currency;
 import com.getquer.paycore.transfer_service.dto.PaymentCommandMessage;
 import com.getquer.paycore.transfer_service.entity.OutboxEvent;
 import com.getquer.paycore.transfer_service.entity.Transfer;
@@ -93,6 +94,7 @@ class TransferIntegrationTest {
         String body = """
                 {
                   "recipientUuid": "%s",
+                  "currency": "RUB",
                   "amount": 250.75
                 }
                 """.formatted(recipientUuid);
@@ -123,6 +125,8 @@ class TransferIntegrationTest {
         PaymentCommandMessage payload = objectMapper.readValue(outboxEvent.getPayload(), PaymentCommandMessage.class);
         assertEquals(outboxEvent.getEventId(), payload.eventId());
         assertEquals(operationId, payload.operationId());
+        assertEquals(Currency.RUB, payload.currency());
+        assertEquals(Currency.RUB, savedTransfer.getCurrency());
         assertEquals(OperationType.DEPOSIT, payload.operationType());
         assertNull(payload.senderUuid());
         assertEquals(recipientUuid, payload.recipientUuid());
@@ -177,6 +181,7 @@ class TransferIntegrationTest {
                         .content("""
                                 {
                                   "senderUuid": "%s",
+                                  "currency": "RUB",
                                   "amount": 50.00
                                 }
                                 """.formatted(sender)))
@@ -200,6 +205,7 @@ class TransferIntegrationTest {
                   "operationType": "TRANSFER",
                   "senderUuid": "%s",
                   "recipientUuid": "%s",
+                  "currency": "RUB",
                   "amount": 100.00
                 }
                 """.formatted(sender, recipient);
@@ -220,6 +226,7 @@ class TransferIntegrationTest {
                                   "operationType": "TRANSFER",
                                   "senderUuid": "%s",
                                   "recipientUuid": "%s",
+                                  "currency": "RUB",
                                   "amount": 100.0
                                 }
                                 """.formatted(sender, recipient)))
@@ -227,6 +234,12 @@ class TransferIntegrationTest {
                 .andExpect(jsonPath("$.operationId").value(responseId(accepted).toString()));
 
         assertEquals(2, outboxEventRepository.count());
+
+        mockMvc.perform(post("/api/v1/transfers/transfer")
+                        .header("Idempotency-Key", transferKey.toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(transferBody.replace("RUB", "USD")))
+                .andExpect(status().isConflict());
 
         // Idempotency conflict: different amount
         mockMvc.perform(post("/api/v1/transfers/transfer")
@@ -237,6 +250,7 @@ class TransferIntegrationTest {
                                   "operationType": "TRANSFER",
                                   "senderUuid": "%s",
                                   "recipientUuid": "%s",
+                                  "currency": "RUB",
                                   "amount": 999.00
                                 }
                                 """.formatted(sender, recipient)))
@@ -249,6 +263,7 @@ class TransferIntegrationTest {
                         .content("""
                                 {
                                   "recipientUuid": "%s",
+                                  "currency": "RUB",
                                   "amount": 100.00
                                 }
                                 """.formatted(recipient)))
@@ -263,6 +278,7 @@ class TransferIntegrationTest {
                                   "operationType": "TRANSFER",
                                   "senderUuid": "%s",
                                   "recipientUuid": "%s",
+                                  "currency": "RUB",
                                   "amount": 100.00
                                 }
                                 """.formatted(sender, UUID.randomUUID())))
@@ -277,6 +293,7 @@ class TransferIntegrationTest {
                         .content("""
                                 {
                                   "recipientUuid": "%s",
+                                  "currency": "RUB",
                                   "amount": -10.00
                                 }
                                 """.formatted(UUID.randomUUID())))
@@ -288,6 +305,7 @@ class TransferIntegrationTest {
                         .content("""
                                 {
                                   "senderUuid": "%s",
+                                  "currency": "RUB",
                                   "amount": 0.00
                                 }
                                 """.formatted(UUID.randomUUID())))
@@ -298,6 +316,7 @@ class TransferIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
+                                  "currency": "RUB",
                                   "amount": 10.00
                                 }
                                 """))
@@ -393,6 +412,7 @@ class TransferIntegrationTest {
                   "operationType": "TRANSFER",
                   "senderUuid": "%s",
                   "recipientUuid": "%s",
+                  "currency": "RUB",
                   "amount": 42.00
                 }
                 """.formatted(sender, recipient);

@@ -23,7 +23,7 @@ public class InboxProcessor {
             log.error("Ошибка БД при обработке inbox-события: eventId={}",
                     message.eventId(), e);
         } catch (Exception e) {
-            var status = inboxFailureService.recordFailure(message, e.getMessage());
+            var status = inboxFailureService.recordFailure(message, e);
             if (status.isEmpty()){
                 log.error(
                         "Состояние для eventId = {} после ошибки не обновилось "

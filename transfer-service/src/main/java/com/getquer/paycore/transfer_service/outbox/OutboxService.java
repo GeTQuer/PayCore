@@ -37,6 +37,7 @@ public class OutboxService {
                 command.senderUuid(),
                 command.recipientUuid(),
                 command.amount(),
+                command.currency(),
                 Instant.now()
         );
 

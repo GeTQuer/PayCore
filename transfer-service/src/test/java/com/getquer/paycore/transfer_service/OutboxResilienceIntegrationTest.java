@@ -1,5 +1,6 @@
 package com.getquer.paycore.transfer_service;
 
+import com.getquer.paycore.transfer_service.enums.Currency;
 import com.getquer.paycore.transfer_service.dto.request.TransferCommand;
 import com.getquer.paycore.transfer_service.entity.OutboxEvent;
 import com.getquer.paycore.transfer_service.entity.Transfer;
@@ -98,7 +99,7 @@ class OutboxResilienceIntegrationTest {
                 OperationType.DEPOSIT,
                 null,
                 UUID.randomUUID(),
-                new BigDecimal("100.00")
+                new BigDecimal("100.00"), Currency.RUB
         );
 
         doReturn(0).when(outboxEventRepository).registerEvent(any(), anyString(), anyString());
@@ -118,7 +119,7 @@ class OutboxResilienceIntegrationTest {
                 OperationType.DEPOSIT,
                 null,
                 UUID.randomUUID(),
-                new BigDecimal("200.00")
+                new BigDecimal("200.00"), Currency.RUB
         );
         transferService.execute(command, UUID.randomUUID());
 
@@ -158,6 +159,7 @@ class OutboxResilienceIntegrationTest {
                 .operationType(OperationType.WITHDRAW)
                 .senderUuid(UUID.randomUUID())
                 .amount(new BigDecimal("75.00"))
+                .currency(Currency.RUB)
                 .status(TransferStatus.CREATED)
                 .attemptCount(0)
                 .build());
@@ -248,7 +250,7 @@ class OutboxResilienceIntegrationTest {
                 OperationType.DEPOSIT,
                 null,
                 UUID.randomUUID(),
-                new BigDecimal("300.00")
+                new BigDecimal("300.00"), Currency.RUB
         ), UUID.randomUUID());
 
         doThrow(new RuntimeException("Simulated DB failure after Kafka ACK"))

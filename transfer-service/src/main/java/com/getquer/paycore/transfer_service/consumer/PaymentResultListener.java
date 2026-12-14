@@ -1,5 +1,7 @@
 package com.getquer.paycore.transfer_service.consumer;
 
+import com.getquer.paycore.transfer_service.enums.Currency;
+import com.getquer.paycore.transfer_service.enums.OperationType;
 import com.getquer.paycore.transfer_service.exception.TransferNotFoundException;
 import com.getquer.paycore.transfer_service.repository.TransferRepository;
 import com.getquer.paycore.transfer_service.status.PaymentResultStatus;
@@ -13,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
+import java.math.BigDecimal;
 import java.util.UUID;
 
 @Component
@@ -60,7 +63,7 @@ public class PaymentResultListener {
         int updated = transferRepository.markDone(
                 result.status().toTransferStatus().name(),
                 result.operationId(),
-                result.lastError()
+                result.errorCode() != null ? result.errorCode() : result.lastError()
         );
         log.info("Операция operationId={} завершена со статусом = {} (updated={})",
                 result.operationId(), result.status(), updated);
@@ -70,7 +73,13 @@ public class PaymentResultListener {
             UUID eventId,
             UUID operationId,
             PaymentResultStatus status,
-            String lastError
+            String lastError,
+            OperationType operationType,
+            UUID senderOwnerId,
+            UUID recipientOwnerId,
+            BigDecimal amount,
+            Currency currency,
+            String errorCode
 
     ){}
 }

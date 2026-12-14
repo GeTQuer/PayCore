@@ -37,7 +37,8 @@ public class InboxExecutionService {
                 message.operationType(),
                 message.senderUuid(),
                 message.recipientUuid(),
-                message.amount()
+                message.amount(),
+                message.currency()
         );
 
         accountService.execute(command);
@@ -45,7 +46,8 @@ public class InboxExecutionService {
         outboxService.registerEvent(
                 message.eventId(),
                 message.operationId(),
-                PaymentResultStatus.SUCCESS.toString()
+                PaymentResultStatus.SUCCESS.name(),
+                null
         );
 
         if (eventRepository.markProcessed(message.eventId()) != 1) {

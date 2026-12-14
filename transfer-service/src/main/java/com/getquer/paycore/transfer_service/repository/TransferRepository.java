@@ -23,6 +23,7 @@ public interface TransferRepository extends JpaRepository<Transfer, UUID> {
             sender_uuid,
             recipient_uuid,
             amount,
+            currency,
             status
         )
         VALUES (
@@ -32,6 +33,7 @@ public interface TransferRepository extends JpaRepository<Transfer, UUID> {
             :#{#command.senderUuid()},
             :#{#command.recipientUuid()},
             :#{#command.amount()},
+            :#{#command.currency().name()},
             'CREATED'
         )
         ON CONFLICT (idempotency_key) DO NOTHING

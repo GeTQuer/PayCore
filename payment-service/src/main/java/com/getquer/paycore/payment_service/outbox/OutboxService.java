@@ -19,8 +19,8 @@ public class OutboxService {
     private final OutboxRepository outboxRepository;
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public OutboxEntity registerEvent(UUID eventId, UUID operationId, String status) {
-        var inserted = outboxRepository.registerEvent(eventId, operationId, status);
+    public OutboxEntity registerEvent(UUID eventId, UUID operationId, String status, String errorCode) {
+        var inserted = outboxRepository.registerEvent(eventId, operationId, status, errorCode);
         if (inserted.isPresent()) {
             return inserted.get();
         }

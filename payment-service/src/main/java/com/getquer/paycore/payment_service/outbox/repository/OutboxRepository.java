@@ -10,7 +10,7 @@ import java.util.UUID;
 
 public interface OutboxRepository {
 
-    Optional<OutboxEntity> registerEvent(UUID eventId, UUID operationId, String status);
+    Optional<OutboxEntity> registerEvent(UUID eventId, UUID operationId, String status, @Nullable String errorCode);
 
     Optional<OutboxEntity> findByOperationId(UUID operationId);
 

@@ -1,5 +1,6 @@
 package com.getquer.paycore.transfer_service.dto.response;
 
+import com.getquer.paycore.transfer_service.enums.Currency;
 import com.getquer.paycore.transfer_service.enums.OperationType;
 import com.getquer.paycore.transfer_service.status.TransferStatus;
 
@@ -13,6 +14,7 @@ public record TransferResponse(
         UUID senderUuid,
         UUID recipientUuid,
         BigDecimal amount,
+        Currency currency,
         TransferStatus status,
         String errorMessage,
         Instant createdAt,

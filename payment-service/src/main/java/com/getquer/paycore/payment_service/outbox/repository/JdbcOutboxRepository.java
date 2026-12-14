@@ -19,19 +19,28 @@ public class JdbcOutboxRepository implements OutboxRepository {
 
 
     @Override
-    public Optional<OutboxEntity> registerEvent(UUID eventId, UUID operationId, String status) {
+    public Optional<OutboxEntity> registerEvent(UUID eventId, UUID operationId, String status, String errorCode) {
         return DataAccessUtils.optionalResult(jdbcTemplate.query("""
-                INSERT INTO outbox_events (event_id, operation_id, status, publish_status)
-                VALUES (?, ?, ?, 'PENDING')
+                INSERT INTO outbox_events (
+                    event_id, operation_id, status, publish_status, error_code,
+                    operation_type, amount, currency, sender_owner_id, recipient_owner_id
+                )
+                SELECT i.event_id, i.operation_id, ?, 'PENDING', ?,
+                       i.payload->>'operationType', (i.payload->>'amount')::numeric,
+                       COALESCE(i.payload->>'currency', s.currency, r.currency), s.owner_id, r.owner_id
+                FROM inbox_events i
+                LEFT JOIN accounts s ON s.uuid = (i.payload->>'senderUuid')::uuid
+                LEFT JOIN accounts r ON r.uuid = (i.payload->>'recipientUuid')::uuid
+                WHERE i.event_id = ? AND i.operation_id = ?
                 ON CONFLICT (operation_id) DO NOTHING
-                RETURNING event_id, operation_id, status, publish_status, last_error, published_at, locked_until
-                """, rowMapper, eventId, operationId, status));
+                RETURNING *
+                """, rowMapper, status, errorCode, eventId, operationId));
     }
 
     @Override
     public Optional<OutboxEntity> findByOperationId(UUID operationId) {
         return DataAccessUtils.optionalResult(jdbcTemplate.query("""
-                SELECT event_id, operation_id, status, publish_status, last_error, published_at, locked_until
+                SELECT *
                 FROM outbox_events
                 WHERE operation_id = ?
                 """, rowMapper, operationId));
@@ -52,8 +61,7 @@ public class JdbcOutboxRepository implements OutboxRepository {
                     LIMIT 20
                     FOR UPDATE SKIP LOCKED
                 )
-                RETURNING event_id, operation_id, status, publish_status,
-                          last_error, published_at, locked_until
+                RETURNING *
                 """,
                 rowMapper
         );

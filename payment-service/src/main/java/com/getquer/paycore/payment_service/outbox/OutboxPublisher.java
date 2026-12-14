@@ -1,6 +1,8 @@
 package com.getquer.paycore.payment_service.outbox;
 
 
+import com.getquer.paycore.payment_service.common.enums.Currency;
+import com.getquer.paycore.payment_service.operation.enums.OperationType;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.getquer.paycore.payment_service.outbox.repository.OutboxEntity;
 import com.getquer.paycore.payment_service.outbox.repository.OutboxRepository;
@@ -14,6 +16,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.List;
+import java.math.BigDecimal;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -46,7 +49,13 @@ public class OutboxPublisher {
                     event.getEventId(),
                     event.getOperationId(),
                     event.getStatus(),
-                    event.getLastError()
+                    event.getLastError(),
+                    event.getOperationType(),
+                    event.getSenderOwnerId(),
+                    event.getRecipientOwnerId(),
+                    event.getAmount(),
+                    event.getCurrency(),
+                    event.getErrorCode()
             );
             String payload;
             try {
@@ -94,6 +103,12 @@ public class OutboxPublisher {
             UUID eventId,
             UUID operationId,
             PaymentResultStatus status,
-            String lastError
+            String lastError,
+            OperationType operationType,
+            UUID senderOwnerId,
+            UUID recipientOwnerId,
+            BigDecimal amount,
+            Currency currency,
+            String errorCode
     ) {}
 }

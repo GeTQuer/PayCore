@@ -1,5 +1,6 @@
 package com.getquer.paycore.payment_service.inbox;
 
+import com.getquer.paycore.payment_service.common.enums.Currency;
 import com.getquer.paycore.payment_service.operation.enums.OperationType;
 
 import java.math.BigDecimal;
@@ -13,5 +14,6 @@ public record PaymentCommandMessage(
         UUID senderUuid,
         UUID recipientUuid,
         BigDecimal amount,
+        Currency currency,
         Instant createdAt
 ) {}

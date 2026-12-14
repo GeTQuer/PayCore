@@ -1,5 +1,6 @@
 package com.getquer.paycore.transfer_service.outbox;
 
+import com.getquer.paycore.transfer_service.enums.Currency;
 import com.getquer.paycore.transfer_service.dto.PaymentCommandMessage;
 import com.getquer.paycore.transfer_service.entity.OutboxEvent;
 import org.springframework.context.ApplicationEventPublisher;
@@ -60,7 +61,7 @@ class OutboxServiceTest {
         UUID opId = UUID.randomUUID();
         UUID sender = UUID.randomUUID();
         UUID recipient = UUID.randomUUID();
-        TransferCommand command = new TransferCommand(opId, OperationType.TRANSFER, sender, recipient, new BigDecimal("75.00"));
+        TransferCommand command = new TransferCommand(opId, OperationType.TRANSFER, sender, recipient, new BigDecimal("75.00"), Currency.RUB);
 
         when(objectMapper.writeValueAsString(any(PaymentCommandMessage.class))).thenReturn("{\"operationId\":\"" + opId + "\"}");
         when(outboxRepository.registerEvent(any(PaymentCommandMessage.class), eq("payment-commands"), any(String.class)))
@@ -80,7 +81,7 @@ class OutboxServiceTest {
     @Test
     void registerThrowsOutboxRegistrationExceptionWhenAlreadyRegistered() {
         TransferCommand command = new TransferCommand(
-                UUID.randomUUID(), OperationType.DEPOSIT, null, UUID.randomUUID(), new BigDecimal("10.00"));
+                UUID.randomUUID(), OperationType.DEPOSIT, null, UUID.randomUUID(), new BigDecimal("10.00"), Currency.RUB);
         when(objectMapper.writeValueAsString(any(PaymentCommandMessage.class))).thenReturn("{}");
         when(outboxRepository.registerEvent(any(PaymentCommandMessage.class), eq("payment-commands"), eq("{}")))
                 .thenReturn(0);
@@ -91,7 +92,7 @@ class OutboxServiceTest {
     @Test
     void registerThrowsOutboxRegistrationExceptionOnSerializationFailure() {
         TransferCommand command = new TransferCommand(
-                UUID.randomUUID(), OperationType.DEPOSIT, null, UUID.randomUUID(), new BigDecimal("10.00"));
+                UUID.randomUUID(), OperationType.DEPOSIT, null, UUID.randomUUID(), new BigDecimal("10.00"), Currency.RUB);
         when(objectMapper.writeValueAsString(any())).thenThrow(new RuntimeException("boom"));
 
         assertThrows(OutboxRegistrationException.class, () -> outboxService.register(command));
