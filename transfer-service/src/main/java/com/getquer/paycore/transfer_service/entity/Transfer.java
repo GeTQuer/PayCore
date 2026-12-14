@@ -28,6 +28,9 @@ public class Transfer {
     @Column(name = "operation_id", nullable = false, updatable = false)
     private UUID operationId;
 
+    @Column(name = "idempotency_key", updatable = false)
+    private UUID idempotencyKey;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "operation_type", nullable = false)
     private OperationType operationType;

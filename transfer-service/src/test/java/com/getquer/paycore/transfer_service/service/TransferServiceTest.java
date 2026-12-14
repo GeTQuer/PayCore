@@ -8,7 +8,6 @@ import com.getquer.paycore.transfer_service.exception.IdempotencyConflictExcepti
 import com.getquer.paycore.transfer_service.exception.InvalidAmountException;
 import com.getquer.paycore.transfer_service.exception.TransferNotFoundException;
 import com.getquer.paycore.transfer_service.outbox.OutboxService;
-import com.getquer.paycore.transfer_service.repository.OutboxEventRepository;
 import com.getquer.paycore.transfer_service.repository.TransferRepository;
 import com.getquer.paycore.transfer_service.status.TransferStatus;
 import org.junit.jupiter.api.Test;
@@ -32,9 +31,6 @@ class TransferServiceTest {
     private TransferRepository transferRepository;
 
     @Mock
-    private OutboxEventRepository outboxEventRepository;
-
-    @Mock
     private OutboxService outboxService;
 
     @InjectMocks
@@ -47,11 +43,11 @@ class TransferServiceTest {
         UUID recipient = UUID.randomUUID();
 
         assertThrows(InvalidAmountException.class, () ->
-                transferService.execute(new TransferCommand(opId, OperationType.TRANSFER, sender, recipient, null)));
+                transferService.execute(new TransferCommand(opId, OperationType.TRANSFER, sender, recipient, null), UUID.randomUUID()));
         assertThrows(InvalidAmountException.class, () ->
-                transferService.execute(new TransferCommand(opId, OperationType.TRANSFER, sender, recipient, BigDecimal.ZERO)));
+                transferService.execute(new TransferCommand(opId, OperationType.TRANSFER, sender, recipient, BigDecimal.ZERO), UUID.randomUUID()));
         assertThrows(InvalidAmountException.class, () ->
-                transferService.execute(new TransferCommand(opId, OperationType.TRANSFER, sender, recipient, new BigDecimal("-1.00"))));
+                transferService.execute(new TransferCommand(opId, OperationType.TRANSFER, sender, recipient, new BigDecimal("-1.00")), UUID.randomUUID()));
 
         verifyNoInteractions(transferRepository, outboxService);
     }
@@ -62,6 +58,7 @@ class TransferServiceTest {
         UUID sender = UUID.randomUUID();
         UUID recipient = UUID.randomUUID();
         BigDecimal amount = new BigDecimal("150.50");
+        UUID key = UUID.randomUUID();
         TransferCommand command = new TransferCommand(opId, OperationType.TRANSFER, sender, recipient, amount);
 
         Transfer saved = Transfer.builder()
@@ -76,11 +73,10 @@ class TransferServiceTest {
                 .build();
 
         when(transferRepository.findById(opId))
-                .thenReturn(Optional.empty())
                 .thenReturn(Optional.of(saved));
-        when(transferRepository.insertIfAbsent(command)).thenReturn(1);
+        when(transferRepository.insertIfAbsent(command, key)).thenReturn(1);
 
-        TransferResponse response = transferService.execute(command);
+        TransferResponse response = transferService.execute(command, key);
 
         assertEquals(opId, response.operationId());
         assertEquals(OperationType.TRANSFER, response.operationType());
@@ -93,6 +89,7 @@ class TransferServiceTest {
     void executeReturnsExistingTransferOnIdempotentRetryWithDifferentScaleAmount() {
         UUID opId = UUID.randomUUID();
         UUID recipient = UUID.randomUUID();
+        UUID key = UUID.randomUUID();
         TransferCommand command = new TransferCommand(opId, OperationType.DEPOSIT, null, recipient, new BigDecimal("100.0"));
 
         Transfer existing = Transfer.builder()
@@ -104,13 +101,13 @@ class TransferServiceTest {
                 .status(TransferStatus.IN_PROGRESS)
                 .build();
 
-        when(transferRepository.findById(opId)).thenReturn(Optional.of(existing));
+        when(transferRepository.findByIdempotencyKey(key)).thenReturn(Optional.of(existing));
 
-        TransferResponse response = transferService.execute(command);
+        TransferResponse response = transferService.execute(command, key);
 
         assertEquals(opId, response.operationId());
         assertEquals(TransferStatus.IN_PROGRESS, response.status());
-        verify(transferRepository, never()).insertIfAbsent(any());
+        verify(transferRepository).insertIfAbsent(command, key);
         verifyNoInteractions(outboxService);
     }
 
@@ -118,6 +115,7 @@ class TransferServiceTest {
     void executeThrowsIdempotencyConflictWhenParametersDiffer() {
         UUID opId = UUID.randomUUID();
         UUID recipient = UUID.randomUUID();
+        UUID key = UUID.randomUUID();
         TransferCommand command = new TransferCommand(opId, OperationType.DEPOSIT, null, recipient, new BigDecimal("200.00"));
 
         Transfer existing = Transfer.builder()
@@ -129,9 +127,9 @@ class TransferServiceTest {
                 .status(TransferStatus.CREATED)
                 .build();
 
-        when(transferRepository.findById(opId)).thenReturn(Optional.of(existing));
+        when(transferRepository.findByIdempotencyKey(key)).thenReturn(Optional.of(existing));
 
-        assertThrows(IdempotencyConflictException.class, () -> transferService.execute(command));
+        assertThrows(IdempotencyConflictException.class, () -> transferService.execute(command, key));
         verifyNoInteractions(outboxService);
     }
 
@@ -139,7 +137,7 @@ class TransferServiceTest {
     void executeHandlesRaceConditionWhenInsertIfAbsentReturnsZero() {
         UUID opId = UUID.randomUUID();
         UUID sender = UUID.randomUUID();
-        TransferCommand command = new TransferCommand(opId, OperationType.WITHDRAW, sender, null, new BigDecimal("50.00"));
+        TransferCommand command = new TransferCommand(UUID.randomUUID(), OperationType.WITHDRAW, sender, null, new BigDecimal("50.00"));
 
         Transfer existing = Transfer.builder()
                 .operationId(opId)
@@ -150,12 +148,11 @@ class TransferServiceTest {
                 .status(TransferStatus.CREATED)
                 .build();
 
-        when(transferRepository.findById(opId))
-                .thenReturn(Optional.empty())
-                .thenReturn(Optional.of(existing));
-        when(transferRepository.insertIfAbsent(command)).thenReturn(0);
+        UUID key = UUID.randomUUID();
+        when(transferRepository.findByIdempotencyKey(key)).thenReturn(Optional.of(existing));
+        when(transferRepository.insertIfAbsent(command, key)).thenReturn(0);
 
-        TransferResponse response = transferService.execute(command);
+        TransferResponse response = transferService.execute(command, key);
 
         assertEquals(opId, response.operationId());
         verifyNoInteractions(outboxService);

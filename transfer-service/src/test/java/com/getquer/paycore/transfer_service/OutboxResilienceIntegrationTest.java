@@ -103,7 +103,7 @@ class OutboxResilienceIntegrationTest {
 
         doReturn(0).when(outboxEventRepository).registerEvent(any(), anyString(), anyString());
 
-        assertThrows(OutboxRegistrationException.class, () -> transferService.execute(command));
+        assertThrows(OutboxRegistrationException.class, () -> transferService.execute(command, UUID.randomUUID()));
 
         assertTrue(transferRepository.findById(operationId).isEmpty(),
                 "Transfer must be rolled back when Outbox registration fails");
@@ -120,7 +120,7 @@ class OutboxResilienceIntegrationTest {
                 UUID.randomUUID(),
                 new BigDecimal("200.00")
         );
-        transferService.execute(command);
+        transferService.execute(command, UUID.randomUUID());
 
         CompletableFuture failedFuture = new CompletableFuture<>();
         failedFuture.completeExceptionally(new ExecutionException("Kafka broker unavailable", new RuntimeException()));
@@ -249,7 +249,7 @@ class OutboxResilienceIntegrationTest {
                 null,
                 UUID.randomUUID(),
                 new BigDecimal("300.00")
-        ));
+        ), UUID.randomUUID());
 
         doThrow(new RuntimeException("Simulated DB failure after Kafka ACK"))
                 .when(transferRepositorySpy).markInProgress(operationId);

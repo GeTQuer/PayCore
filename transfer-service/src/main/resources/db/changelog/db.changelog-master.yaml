@@ -5,3 +5,5 @@ databaseChangeLog:
       file: db/changelog/002-create-outbox-events.sql
   - include:
       file: db/changelog/003-unique-outbox-operation.sql
+  - include:
+      file: db/changelog/004-transfer-idempotency-key.sql

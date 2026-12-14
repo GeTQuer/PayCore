@@ -12,10 +12,13 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface TransferRepository extends JpaRepository<Transfer, UUID> {
+    Optional<Transfer> findByIdempotencyKey(UUID idempotencyKey);
+
     @Modifying
     @Query(value = """
         INSERT INTO transfers (
             operation_id,
+            idempotency_key,
             operation_type,
             sender_uuid,
             recipient_uuid,
@@ -24,15 +27,17 @@ public interface TransferRepository extends JpaRepository<Transfer, UUID> {
         )
         VALUES (
             :#{#command.operationId()},
+            :idempotencyKey,
             :#{#command.operationType().name()},
             :#{#command.senderUuid()},
             :#{#command.recipientUuid()},
             :#{#command.amount()},
             'CREATED'
         )
-        ON CONFLICT (operation_id) DO NOTHING
+        ON CONFLICT (idempotency_key) DO NOTHING
         """, nativeQuery = true)
-    int insertIfAbsent(@Param("command") TransferCommand command);
+    int insertIfAbsent(@Param("command") TransferCommand command,
+                       @Param("idempotencyKey") UUID idempotencyKey);
 
 
     @Modifying

@@ -88,26 +88,25 @@ class TransferIntegrationTest {
 
     @Test
     void depositCreatesTransferAndOutboxEventPublishesToKafkaAndMovesToInProgress() throws Exception {
-        UUID operationId = UUID.randomUUID();
         UUID recipientUuid = UUID.randomUUID();
 
         String body = """
                 {
-                  "operationId": "%s",
                   "recipientUuid": "%s",
                   "amount": 250.75
                 }
-                """.formatted(operationId, recipientUuid);
+                """.formatted(recipientUuid);
 
-        mockMvc.perform(post("/api/v1/transfers/deposit")
+        var deposit = mockMvc.perform(post("/api/v1/transfers/deposit")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isAccepted())
-                .andExpect(jsonPath("$.operationId").value(operationId.toString()))
+                .andExpect(jsonPath("$.operationId").isNotEmpty())
                 .andExpect(jsonPath("$.operationType").value("DEPOSIT"))
                 .andExpect(jsonPath("$.recipientUuid").value(recipientUuid.toString()))
                 .andExpect(jsonPath("$.amount").value(250.75))
-                .andExpect(jsonPath("$.status").value("CREATED"));
+                .andExpect(jsonPath("$.status").value("CREATED")).andReturn();
+        UUID operationId = responseId(deposit);
 
         Transfer savedTransfer = transferRepository.findById(operationId).orElseThrow();
         assertEquals(OperationType.DEPOSIT, savedTransfer.getOperationType());
@@ -168,22 +167,24 @@ class TransferIntegrationTest {
 
     @Test
     void withdrawAndTransferAndIdempotencyAndConflictsWorkEndToEnd() throws Exception {
-        UUID withdrawOp = UUID.randomUUID();
+        UUID withdrawKey = UUID.randomUUID();
         UUID sender = UUID.randomUUID();
         UUID recipient = UUID.randomUUID();
 
-        mockMvc.perform(post("/api/v1/transfers/withdraw")
+        var withdrawal = mockMvc.perform(post("/api/v1/transfers/withdraw")
+                        .header("Idempotency-Key", withdrawKey.toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "operationId": "%s",
                                   "senderUuid": "%s",
                                   "amount": 50.00
                                 }
-                                """.formatted(withdrawOp, sender)))
+                                """.formatted(sender)))
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.operationType").value("WITHDRAW"))
-                .andExpect(jsonPath("$.senderUuid").value(sender.toString()));
+                .andExpect(jsonPath("$.senderUuid").value(sender.toString())).andReturn();
+        UUID withdrawOp = responseId(withdrawal);
+        assertNotEquals(withdrawKey, withdrawOp);
 
         mockMvc.perform(get("/api/v1/transfers/{operationId}", withdrawOp))
                 .andExpect(status().isOk())
@@ -193,78 +194,78 @@ class TransferIntegrationTest {
         mockMvc.perform(get("/api/v1/transfers/{operationId}", UUID.randomUUID()))
                 .andExpect(status().isNotFound());
 
-        UUID transferOp = UUID.randomUUID();
+        UUID transferKey = UUID.randomUUID();
         String transferBody = """
                 {
-                  "operationId": "%s",
                   "operationType": "TRANSFER",
                   "senderUuid": "%s",
                   "recipientUuid": "%s",
                   "amount": 100.00
                 }
-                """.formatted(transferOp, sender, recipient);
+                """.formatted(sender, recipient);
 
-        mockMvc.perform(post("/api/v1/transfers/transfer")
+        var accepted = mockMvc.perform(post("/api/v1/transfers/transfer")
+                        .header("Idempotency-Key", transferKey.toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(transferBody))
                 .andExpect(status().isAccepted())
-                .andExpect(jsonPath("$.operationType").value("TRANSFER"));
+                .andExpect(jsonPath("$.operationType").value("TRANSFER")).andReturn();
 
         // Idempotent retry with different BigDecimal scale (100.0 vs 100.00)
         mockMvc.perform(post("/api/v1/transfers/transfer")
+                        .header("Idempotency-Key", transferKey.toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "operationId": "%s",
                                   "operationType": "TRANSFER",
                                   "senderUuid": "%s",
                                   "recipientUuid": "%s",
                                   "amount": 100.0
                                 }
-                                """.formatted(transferOp, sender, recipient)))
+                                """.formatted(sender, recipient)))
                 .andExpect(status().isAccepted())
-                .andExpect(jsonPath("$.operationId").value(transferOp.toString()));
+                .andExpect(jsonPath("$.operationId").value(responseId(accepted).toString()));
 
         assertEquals(2, outboxEventRepository.count());
 
         // Idempotency conflict: different amount
         mockMvc.perform(post("/api/v1/transfers/transfer")
+                        .header("Idempotency-Key", transferKey.toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "operationId": "%s",
                                   "operationType": "TRANSFER",
                                   "senderUuid": "%s",
                                   "recipientUuid": "%s",
                                   "amount": 999.00
                                 }
-                                """.formatted(transferOp, sender, recipient)))
+                                """.formatted(sender, recipient)))
                 .andExpect(status().isConflict());
 
-        // Idempotency conflict: different operation type via /deposit with same operationId
+        // Idempotency conflict: different operation type via /deposit with same key
         mockMvc.perform(post("/api/v1/transfers/deposit")
+                        .header("Idempotency-Key", transferKey.toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "operationId": "%s",
                                   "recipientUuid": "%s",
                                   "amount": 100.00
                                 }
-                                """.formatted(transferOp, recipient)))
+                                """.formatted(recipient)))
                 .andExpect(status().isConflict());
 
         // Idempotency conflict: different recipient
         mockMvc.perform(post("/api/v1/transfers/transfer")
+                        .header("Idempotency-Key", transferKey.toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "operationId": "%s",
                                   "operationType": "TRANSFER",
                                   "senderUuid": "%s",
                                   "recipientUuid": "%s",
                                   "amount": 100.00
                                 }
-                                """.formatted(transferOp, sender, UUID.randomUUID())))
+                                """.formatted(sender, UUID.randomUUID())))
                 .andExpect(status().isConflict());
     }
 
@@ -275,11 +276,10 @@ class TransferIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "operationId": "%s",
                                   "recipientUuid": "%s",
                                   "amount": -10.00
                                 }
-                                """.formatted(UUID.randomUUID(), UUID.randomUUID())))
+                                """.formatted(UUID.randomUUID())))
                 .andExpect(status().isBadRequest());
 
         // Zero amount
@@ -287,11 +287,10 @@ class TransferIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "operationId": "%s",
                                   "senderUuid": "%s",
                                   "amount": 0.00
                                 }
-                                """.formatted(UUID.randomUUID(), UUID.randomUUID())))
+                                """.formatted(UUID.randomUUID())))
                 .andExpect(status().isBadRequest());
 
         // Missing recipientUuid on deposit
@@ -299,10 +298,9 @@ class TransferIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "operationId": "%s",
                                   "amount": 10.00
                                 }
-                                """.formatted(UUID.randomUUID())))
+                                """))
                 .andExpect(status().isBadRequest());
     }
 
@@ -379,20 +377,25 @@ class TransferIntegrationTest {
         assertEquals(TransferStatus.SUCCESS, unchanged.getStatus());
     }
 
+    private UUID responseId(MvcResult result) throws Exception {
+        return UUID.fromString(objectMapper.readTree(result.getResponse().getContentAsString())
+                .get("operationId").asString());
+    }
+
     @Test
     void concurrentIdenticalRequestsCreateSingleTransferAndOutboxEvent() throws Exception {
-        UUID operationId = UUID.randomUUID();
+        UUID key = UUID.randomUUID();
+        UUID operationId = null;
         UUID sender = UUID.randomUUID();
         UUID recipient = UUID.randomUUID();
         String body = """
                 {
-                  "operationId": "%s",
                   "operationType": "TRANSFER",
                   "senderUuid": "%s",
                   "recipientUuid": "%s",
                   "amount": 42.00
                 }
-                """.formatted(operationId, sender, recipient);
+                """.formatted(sender, recipient);
 
         int threads = 5;
         CountDownLatch ready = new CountDownLatch(threads);
@@ -406,6 +409,7 @@ class TransferIntegrationTest {
                     start.await();
                     return mockMvc.perform(post("/api/v1/transfers/transfer")
                                     .contentType(MediaType.APPLICATION_JSON)
+                                    .header("Idempotency-Key", key.toString())
                                     .content(body))
                             .andReturn();
                 };
@@ -415,14 +419,18 @@ class TransferIntegrationTest {
             start.countDown();
 
             for (Future<MvcResult> future : futures) {
-                int status = future.get().getResponse().getStatus();
-                assertEquals(202, status);
+                MvcResult result = future.get();
+                assertEquals(202, result.getResponse().getStatus());
+                if (operationId == null) {
+                    operationId = responseId(result);
+                }
+                assertEquals(operationId, responseId(result));
             }
         }
 
-        assertEquals(1, transferRepository.findAll().stream()
-                .filter(t -> t.getOperationId().equals(operationId)).count());
-        assertEquals(1, outboxEventRepository.findAll().stream()
-                .filter(e -> e.getOperationId().equals(operationId)).count());
+        assertNotEquals(key, operationId);
+        assertEquals(1, transferRepository.count());
+        assertEquals(1, outboxEventRepository.count());
+        assertEquals(operationId, outboxEventRepository.findAll().getFirst().getOperationId());
     }
 }

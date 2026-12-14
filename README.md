@@ -27,7 +27,7 @@ flowchart LR
 
 ### Как проходит перевод
 
-1. Клиент создаёт `operationId` и отправляет команду в Transfer Service. Сервис сохраняет перевод и событие Outbox в одной транзакции. Ответ **202 Accepted** означает, что сервис принял команду или нашёл её по идентификатору.
+1. Клиент отправляет команду в Transfer Service с ключом повтора `Idempotency-Key`. Сервис генерирует `operationId` и возвращает его в ответе. Сервис сохраняет перевод и событие Outbox в одной транзакции. Ответ **202 Accepted** означает, что сервис принял команду или нашёл её по ключу повтора.
 2. Фоновый обработчик публикует команду в Kafka. После подтверждения публикации Transfer Service переводит операцию в `IN_PROGRESS`, если она ещё не завершена.
 3. Payment Service сохраняет сообщение в Inbox. При обработке он блокирует счета, проверяет валюту, статус и остаток, затем списывает и зачисляет средства.
 4. Изменения балансов, запись успешной операции, событие результата в Outbox и завершение Inbox фиксируются одной транзакцией Payment Service.
@@ -39,7 +39,7 @@ flowchart LR
 
 | Сценарий | Механизм |
 | --- | --- |
-| Клиент повторил запрос после таймаута | Для той же операции клиент сохраняет прежний `operationId` и исходные параметры. Изменение параметров с тем же ключом считается конфликтом. |
+| Клиент повторил запрос после таймаута | Для той же операции клиент сохраняет прежний `Idempotency-Key` и исходные параметры. Изменение параметров с тем же ключом считается конфликтом. |
 | Kafka повторно доставила команду | Inbox учитывает идентификатор события `eventId`. На уровне платёжной операции действует отдельная проверка `operationId`. |
 | Два перевода одновременно используют одну пару счетов | [Репозиторий счетов](payment-service/src/main/java/com/getquer/paycore/payment_service/account/repository/JdbcAccountRepository.java) выбирает строки в порядке UUID с `FOR NO KEY UPDATE`. Для обоих направлений порядок блокировки одинаков. |
 | Одна из частей перевода завершилась ошибкой | Транзакция PostgreSQL откатывает изменения обоих счетов. |
@@ -116,8 +116,8 @@ Set-Location payment-service
 $payment = 'http://localhost:8080/api/v1'
 $transfers = 'http://localhost:8081/api/v1/transfers'
 
-function Send-PayCoreRequest($uri, $payload) {
-    Invoke-RestMethod -Method Post -Uri $uri -ContentType 'application/json' -Body ($payload | ConvertTo-Json)
+function Send-PayCoreRequest($uri, $payload, $headers = @{}) {
+    Invoke-RestMethod -Method Post -Headers $headers -Uri $uri -ContentType 'application/json' -Body ($payload | ConvertTo-Json)
 }
 
 function Wait-PayCoreResult($operationId) {
@@ -135,23 +135,24 @@ $source = Send-PayCoreRequest "$payment/accounts" @{ ownerId = [guid]::NewGuid()
 $target = Send-PayCoreRequest "$payment/accounts" @{ ownerId = [guid]::NewGuid().ToString(); currency = 'RUB' }
 
 $deposit = @{
-    operationId = [guid]::NewGuid().ToString()
     recipientUuid = $source.uuid
     amount = 100
 }
-Send-PayCoreRequest "$transfers/deposit" $deposit
+$depositHeaders = @{ 'Idempotency-Key' = [guid]::NewGuid().ToString() }
+$deposit = Send-PayCoreRequest "$transfers/deposit" $deposit $depositHeaders
 Wait-PayCoreResult $deposit.operationId
 
-$transfer = @{
-    operationId = [guid]::NewGuid().ToString()
+$transferBody = @{
     operationType = 'TRANSFER'
     senderUuid = $source.uuid
     recipientUuid = $target.uuid
     amount = 25
 }
-Send-PayCoreRequest "$transfers/transfer" $transfer
+$headers = @{ 'Idempotency-Key' = [guid]::NewGuid().ToString() }
+$transfer = Send-PayCoreRequest "$transfers/transfer" $transferBody $headers
 Wait-PayCoreResult $transfer.operationId
-Send-PayCoreRequest "$transfers/transfer" $transfer
+$retry = Send-PayCoreRequest "$transfers/transfer" $transferBody $headers
+if ($retry.operationId -ne $transfer.operationId) { throw "Duplicate transfer" }
 
 Invoke-RestMethod "$payment/operations/$($transfer.operationId)"
 $a = Invoke-RestMethod "$payment/accounts/$($source.uuid)"
@@ -160,7 +161,7 @@ if ($a.balance -ne 75 -or $b.balance -ne 25) { throw "Unexpected balances: $($a.
 $a, $b | Format-Table uuid, balance, currency
 ```
 
-Ожидаемые остатки после повтора — **75 RUB** и **25 RUB**. Для новой операции создайте новый UUID. При таймауте сначала запросите статус по прежнему UUID. Повторный запуск всего блока создаст другую пару счетов.
+Ожидаемые остатки после повтора — **75 RUB** и **25 RUB**. При таймауте повторите запрос с тем же ключом и телом. Повторный запуск всего блока создаст другую пару счетов.
 
 Для ручных запросов из IntelliJ IDEA есть [request.http](request.http). Замените UUID счетов в примерах значениями из ответов Payment Service.
 
@@ -170,11 +171,13 @@ $a, $b | Format-Table uuid, balance, currency
 
 ### Transfer Service · порт 8081
 
+Все три POST возвращают `202` и созданный сервером `operationId`. Для безопасных повторов передайте заголовок `Idempotency-Key` (UUID). Повтор с тем же ключом и реквизитами возвращает исходную операцию. Изменение типа, суммы или счетов даёт `409`. Без ключа каждый POST создаёт новую операцию.
+
 | Метод | Путь | Поля JSON или результат |
 | --- | --- | --- |
-| POST | `/transfers/deposit` | `operationId`, `recipientUuid`, `amount` |
-| POST | `/transfers/withdraw` | `operationId`, `senderUuid`, `amount` |
-| POST | `/transfers/transfer` | `operationId`, `operationType: "TRANSFER"`, `senderUuid`, `recipientUuid`, `amount` |
+| POST | `/transfers/deposit` | `recipientUuid`, `amount` |
+| POST | `/transfers/withdraw` | `senderUuid`, `amount` |
+| POST | `/transfers/transfer` | `operationType: "TRANSFER"`, `senderUuid`, `recipientUuid`, `amount` |
 | GET | `/transfers/{operationId}` | Состояние команды, реквизиты и поле `errorMessage` |
 
 ### Payment Service · порт 8080

@@ -11,10 +11,6 @@ import java.util.UUID;
 
 public record TransferRequest(
 
-        @NotNull
-        @Schema(description = "UUID операции. Создайте новый для новой команды и сохраните для повторов.", example = "33333333-3333-4333-8333-333333333303")
-        UUID operationId,
-
         @Schema(description = "Тип команды для перевода между счетами.", example = "TRANSFER")
         @NotNull
         OperationType operationType,
