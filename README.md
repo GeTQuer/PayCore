@@ -31,7 +31,7 @@ flowchart LR
 2. Фоновый обработчик публикует команду в Kafka. После подтверждения публикации Transfer Service переводит операцию в `IN_PROGRESS`, если она ещё не завершена.
 3. Payment Service сохраняет сообщение в Inbox. При обработке он блокирует счета, проверяет валюту, статус и остаток, затем списывает и зачисляет средства.
 4. Изменения балансов, запись успешной операции, событие результата в Outbox и завершение Inbox фиксируются одной транзакцией Payment Service.
-5. Обработчик Outbox публикует результат в `payment-results`. Transfer Service находит команду по `operationId` и сохраняет `SUCCESS` или `FAILED`. Повторный результат для завершённой команды пропускается.
+5. Обработчик Outbox публикует результат в `payment-results`. Вместе с `eventId`, `operationId` и `status` он передаёт `operationType`, `amount`, `currency` и идентификаторы владельцев `senderOwnerId` и `recipientOwnerId` для найденных счетов. При `FAILED` поле `errorCode` содержит код причины. Transfer Service находит команду по `operationId` и сохраняет `SUCCESS` или `FAILED`. Повторный результат для завершённой команды пропускается.
 
 [Обработка входящей команды](payment-service/src/main/java/com/getquer/paycore/payment_service/inbox/processor/InboxExecutionService.java) · [Публикация результата](payment-service/src/main/java/com/getquer/paycore/payment_service/outbox/OutboxPublisher.java)
 
@@ -70,7 +70,7 @@ PAYMENT_DB_NAME=account_db
 TRANSFER_DB_NAME=transfer_db
 ```
 
-Храните `.env` локально. [Скрипт инициализации PostgreSQL](docker/postgres/init.sql) создаёт именно `transfer_db` при первом запуске с пустым томом. Изменение имени в `.env` само по себе новую базу не создаёт.
+Храните `.env` локально. [Скрипт инициализации PostgreSQL](docker/postgres/init.sql) создаёт `transfer_db` и `notification_db` при первом запуске с пустым томом. Изменение имени в `.env` само по себе новую базу не создаёт.
 
 ### 2. Запустить PostgreSQL и Kafka
 
@@ -108,6 +108,31 @@ Set-Location payment-service
 
 Для остановки нажмите Ctrl+C в терминалах приложений. Затем из корня выполните `docker compose down`. Именованные тома сохранятся.
 
+### Notification Service · порт 8082
+
+Для существующего тома PostgreSQL один раз создайте базу уведомлений, если её ещё нет. Команда для стандартных имён пользователя и БД:
+
+```powershell
+docker compose exec postgres createdb -U paycore notification_db
+```
+
+Запустите сервис из корня проекта в отдельном терминале.
+
+```powershell
+Set-Location notification-service
+.\mvnw.cmd spring-boot:run
+```
+
+[Swagger UI](http://localhost:8082/swagger-ui.html) · [OpenAPI](http://localhost:8082/v3/api-docs)
+
+| Метод | Путь | Результат |
+| --- | --- | --- |
+| GET | `/api/v1/notifications?ownerId={uuid}&page=0&size=20` | История от новых к старым, размер страницы от 1 до 100 |
+| GET | `/api/v1/notifications/stream?ownerId={uuid}` | Поток SSE новых уведомлений после коммита |
+| PATCH | `/api/v1/notifications/{id}/read?ownerId={uuid}` | 204 при успешной отметке, 404 для отсутствующего или чужого уведомления |
+
+В учебном API клиент указывает UUID владельца счёта. Авторизация пока отсутствует. Подключения SSE хранятся в памяти одного экземпляра сервиса. При подключении и переподключении загружайте историю и объединяйте записи по `id`.
+
 ## Пример перевода
 
 В третьем терминале PowerShell выполните блок целиком. Он создаёт два новых счёта, пополняет первый на 100 RUB и переводит 25 RUB на второй. Повторный запрос использует тот же идентификатор перевода.
@@ -136,6 +161,7 @@ $target = Send-PayCoreRequest "$payment/accounts" @{ ownerId = [guid]::NewGuid()
 
 $deposit = @{
     recipientUuid = $source.uuid
+    currency = 'RUB'
     amount = 100
 }
 $depositHeaders = @{ 'Idempotency-Key' = [guid]::NewGuid().ToString() }
@@ -146,6 +172,7 @@ $transferBody = @{
     operationType = 'TRANSFER'
     senderUuid = $source.uuid
     recipientUuid = $target.uuid
+    currency = 'RUB'
     amount = 25
 }
 $headers = @{ 'Idempotency-Key' = [guid]::NewGuid().ToString() }
@@ -171,13 +198,13 @@ $a, $b | Format-Table uuid, balance, currency
 
 ### Transfer Service · порт 8081
 
-Все три POST возвращают `202` и созданный сервером `operationId`. Для безопасных повторов передайте заголовок `Idempotency-Key` (UUID). Повтор с тем же ключом и реквизитами возвращает исходную операцию. Изменение типа, суммы или счетов даёт `409`. Без ключа каждый POST создаёт новую операцию.
+Все три POST требуют `currency` (`RUB`, `USD` или `EUR`). Payment Service проверяет валюту по счетам. Все три POST возвращают `202` и созданный сервером `operationId`. Для безопасных повторов передайте заголовок `Idempotency-Key` (UUID). Повтор с тем же ключом и реквизитами возвращает исходную операцию. Изменение типа, валюты, суммы или счетов даёт `409`. Без ключа каждый POST создаёт новую операцию.
 
 | Метод | Путь | Поля JSON или результат |
 | --- | --- | --- |
-| POST | `/transfers/deposit` | `recipientUuid`, `amount` |
-| POST | `/transfers/withdraw` | `senderUuid`, `amount` |
-| POST | `/transfers/transfer` | `operationType: "TRANSFER"`, `senderUuid`, `recipientUuid`, `amount` |
+| POST | `/transfers/deposit` | `recipientUuid`, `amount`, `currency` |
+| POST | `/transfers/withdraw` | `senderUuid`, `amount`, `currency` |
+| POST | `/transfers/transfer` | `operationType: "TRANSFER"`, `senderUuid`, `recipientUuid`, `amount`, `currency` |
 | GET | `/transfers/{operationId}` | Состояние команды, реквизиты и поле `errorMessage` |
 
 ### Payment Service · порт 8080
@@ -193,7 +220,7 @@ $a, $b | Format-Table uuid, balance, currency
 | POST | `/operations/transfer` | `operationId`, `senderUuid`, `recipientUuid`, `amount` |
 | GET | `/operations/{operationId}` | Выполненная операция |
 
-Валюты счетов — `RUB`, `USD`, `EUR`. Для перевода нужны два разных активных счёта в одной валюте. Конвертация не предусмотрена.
+Валюты счетов — `RUB`, `USD`, `EUR`. Для перевода нужны два разных активных счёта в одной валюте. При несовпадении валют команды и счетов Payment Service сразу возвращает через Kafka `FAILED` с кодом `CURRENCY_MISMATCH`. Балансы сохраняются, повторных попыток исполнения нет.
 
 Прямой вызов `/operations/*` выполняет операцию синхронно в Payment Service. Для проверки всей цепочки через Kafka отправляйте команды в `/transfers/*`. Пока команда обрабатывается, поиск операции в Payment Service может вернуть `404`.
 
@@ -203,7 +230,7 @@ $a, $b | Format-Table uuid, balance, currency
 | --- | --- |
 | Первичная публикация команд | Transfer Service выбирает до 20 новых событий. Пауза между завершением прохода и следующим запуском — 10 секунд. |
 | Повторная публикация команд | Четыре воркера выбирают до 20 событий каждый. После завершения группы планировщик ждёт 5 секунд. При захвате `PROCESSING` получает срок повторной обработки 60 секунд. |
-| Обработка Inbox | Payment Service проверяет готовые события с паузой 5 секунд. Для ошибок, переданных в `recordFailure`, пятая неудача переводит событие в `FAILED` и создаёт исходящий результат. Ошибки доступа к БД обрабатываются отдельно. |
+| Обработка Inbox | Payment Service проверяет готовые события с паузой 5 секунд. При `CURRENCY_MISMATCH` отказ окончательный с первой попытки. Для остальных ошибок, переданных в `recordFailure`, пятая неудача переводит событие в `FAILED` и создаёт исходящий результат. Ошибки доступа к БД обрабатываются отдельно. |
 | Публикация результатов | Payment Service выбирает до 20 событий без `published_at`. После подтверждения Kafka записывает время публикации. |
 | Чтение результатов | Для повторяемых ошибок Kafka Consumer настроены три повтора с паузой 1 секунду. Для необрабатываемых результатов предусмотрен топик `payment-results.DLT`. |
 
