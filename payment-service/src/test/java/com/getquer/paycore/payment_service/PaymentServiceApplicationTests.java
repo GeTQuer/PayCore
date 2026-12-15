@@ -115,7 +115,7 @@ class PaymentServiceApplicationTests {
                 {"operationId": "%s", "senderUuid": "%s", "recipientUuid": "%s", "amount": 1}
                 """.formatted(operationId, sender.getUuid(), recipient.getUuid()))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("TRANSFER_FAILED"));
+                .andExpect(jsonPath("$.code").value("BALANCE_LIMIT_EXCEEDED"));
         mvc.perform(get("/api/v1/operations/{operationId}", operationId))
                 .andExpect(status().isNotFound());
         assertBalance(sender.getUuid(), 1000);

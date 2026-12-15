@@ -3,6 +3,7 @@ package com.getquer.paycore.payment_service.account.repository;
 import com.getquer.paycore.payment_service.account.entity.Account;
 import com.getquer.paycore.payment_service.account.enums.AccountStatus;
 import com.getquer.paycore.payment_service.account.enums.AccountUpdateResult;
+import com.getquer.paycore.payment_service.account.enums.BalanceUpdateResult;
 import com.getquer.paycore.payment_service.common.enums.Currency;
 
 import java.math.BigDecimal;
@@ -20,9 +21,9 @@ public interface AccountRepository {
 
     AccountUpdateResult updateStatus(UUID uuid, AccountStatus status);
 
-    boolean deposit(UUID uuid, BigDecimal amount);
+    BalanceUpdateResult deposit(UUID uuid, BigDecimal amount);
 
-    boolean withdraw(UUID uuid, BigDecimal amount);
+    BalanceUpdateResult withdraw(UUID uuid, BigDecimal amount);
 
     List<Account> findAccountsForUpdate(UUID senderUuid, UUID recipientUuid);
 }

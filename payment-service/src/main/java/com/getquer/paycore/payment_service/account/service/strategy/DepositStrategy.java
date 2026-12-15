@@ -1,7 +1,6 @@
 package com.getquer.paycore.payment_service.account.service.strategy;
 
 import com.getquer.paycore.payment_service.PaymentCommand;
-import com.getquer.paycore.payment_service.account.exceptions.BalanceUpdateRejectedException;
 import com.getquer.paycore.payment_service.account.repository.AccountRepository;
 import com.getquer.paycore.payment_service.operation.enums.OperationType;
 import com.getquer.paycore.payment_service.operation.exceptions.InvalidPaymentCommandException;
@@ -31,8 +30,6 @@ public class DepositStrategy implements PaymentStrategy {
     @Override
     public void execute(PaymentCommand command) {
         UUID uuid = command.recipientUuid();
-        if (!jdbcAccountRepository.deposit(uuid, command.amount())) {
-            throw new BalanceUpdateRejectedException(uuid);
-        }
+        BalanceUpdate.requireUpdated(uuid, jdbcAccountRepository.deposit(uuid, command.amount()));
     }
 }

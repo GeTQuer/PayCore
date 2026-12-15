@@ -2,6 +2,7 @@ package com.getquer.paycore.payment_service.common.exception;
 
 import com.getquer.paycore.payment_service.account.exceptions.AccountNotActiveException;
 import com.getquer.paycore.payment_service.account.exceptions.AccountNotFoundException;
+import com.getquer.paycore.payment_service.account.exceptions.BalanceLimitExceededException;
 import com.getquer.paycore.payment_service.account.exceptions.BalanceUpdateRejectedException;
 import com.getquer.paycore.payment_service.account.exceptions.CurrencyMismatchException;
 import com.getquer.paycore.payment_service.account.exceptions.InsufficientFundsException;
@@ -49,6 +50,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             case InsufficientFundsException error -> problem(HttpStatus.CONFLICT, "INSUFFICIENT_FUNDS", error.getMessage());
             case AccountNotActiveException error -> problem(HttpStatus.CONFLICT, "ACCOUNT_NOT_ACTIVE", error.getMessage());
             case IdempotencyConflictException error -> problem(HttpStatus.CONFLICT, "IDEMPOTENCY_CONFLICT", error.getMessage());
+            case BalanceLimitExceededException error -> problem(HttpStatus.CONFLICT, "BALANCE_LIMIT_EXCEEDED", error.getMessage());
             case BalanceUpdateRejectedException error -> problem(HttpStatus.CONFLICT, "BALANCE_UPDATE_REJECTED", error.getMessage());
             case TransferFailedException error -> problem(HttpStatus.CONFLICT, "TRANSFER_FAILED", error.getMessage());
             default -> throw new IllegalArgumentException("Unsupported domain exception", exception);
