@@ -88,6 +88,25 @@ class TransferIntegrationTest {
     }
 
     @Test
+    void rejectsSelfTransferAndConflictingOperationTypeBeforeRegistration() throws Exception {
+        UUID sender = UUID.randomUUID();
+        String body = """
+                {"senderUuid":"%s","recipientUuid":"%s","currency":"RUB","amount":10}
+                """;
+        mockMvc.perform(post("/api/v1/transfers/transfer")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body.formatted(sender, sender)))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/api/v1/transfers/transfer")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body.formatted(sender, UUID.randomUUID())
+                                .replace("{", "{\"operationType\":\"DEPOSIT\",")))
+                .andExpect(status().isBadRequest());
+        assertEquals(0, transferRepository.count());
+        assertEquals(0, outboxEventRepository.count());
+    }
+
+    @Test
     void depositCreatesTransferAndOutboxEventPublishesToKafkaAndMovesToInProgress() throws Exception {
         UUID recipientUuid = UUID.randomUUID();
 
@@ -202,7 +221,6 @@ class TransferIntegrationTest {
         UUID transferKey = UUID.randomUUID();
         String transferBody = """
                 {
-                  "operationType": "TRANSFER",
                   "senderUuid": "%s",
                   "recipientUuid": "%s",
                   "currency": "RUB",
@@ -247,7 +265,6 @@ class TransferIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "operationType": "TRANSFER",
                                   "senderUuid": "%s",
                                   "recipientUuid": "%s",
                                   "currency": "RUB",
@@ -275,7 +292,6 @@ class TransferIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "operationType": "TRANSFER",
                                   "senderUuid": "%s",
                                   "recipientUuid": "%s",
                                   "currency": "RUB",
@@ -325,49 +341,42 @@ class TransferIntegrationTest {
 
     @Test
     void outboxPollingRespectsStatusNextRetryAtAndBatchLimit() {
-        UUID op1 = UUID.randomUUID();
-        UUID op2 = UUID.randomUUID();
-        transferRepository.saveAll(List.of(
-                Transfer.builder().operationId(op1).operationType(OperationType.DEPOSIT).recipientUuid(UUID.randomUUID())
-                        .amount(new BigDecimal("10.00")).status(TransferStatus.CREATED).attemptCount(0).build(),
-                Transfer.builder().operationId(op2).operationType(OperationType.DEPOSIT).recipientUuid(UUID.randomUUID())
-                        .amount(new BigDecimal("20.00")).status(TransferStatus.CREATED).attemptCount(0).build()
-        ));
+        var due = saveEvent(OutboxEventStatus.PENDING, Instant.now().minusSeconds(5));
+        saveEvent(OutboxEventStatus.PENDING, Instant.now().plusSeconds(300));
+        saveEvent(OutboxEventStatus.PUBLISHED, null);
 
-        // 12 ready PENDING events (limit is 10) + 1 future retry + 1 PUBLISHED
-        List<OutboxEvent> batch = new ArrayList<>();
-        for (int i = 0; i < 12; i++) {
-            batch.add(OutboxEvent.builder()
-                    .operationId(op1)
-                    .topic("payment-commands")
-                    .payload("{\"seq\":" + i + "}")
-                    .status(OutboxEventStatus.PENDING)
-                    .attemptCount(0)
-                    .nextRetryAt(i == 0 ? Instant.now().minusSeconds(5) : null)
-                    .build());
+        for (int i = 0; i < 21; i++) {
+            saveEvent(OutboxEventStatus.PENDING, null);
         }
-        batch.add(OutboxEvent.builder()
-                .operationId(op2)
-                .topic("payment-commands")
-                .payload("{\"future\":true}")
-                .status(OutboxEventStatus.PENDING)
-                .attemptCount(1)
-                .nextRetryAt(Instant.now().plusSeconds(300))
-                .build());
-        batch.add(OutboxEvent.builder()
-                .operationId(op2)
-                .topic("payment-commands")
-                .payload("{\"done\":true}")
-                .status(OutboxEventStatus.PUBLISHED)
-                .attemptCount(1)
-                .publishedAt(Instant.now())
-                .build());
-        outboxEventRepository.saveAll(batch);
 
         List<OutboxEvent> toSend = outboxEventRepository.findTransfersToSend();
-        assertEquals(10, toSend.size());
-        assertTrue(toSend.stream().allMatch(e -> e.getStatus() == OutboxEventStatus.PENDING));
-        assertTrue(toSend.stream().noneMatch(e -> e.getOperationId().equals(op2)));
+        assertEquals(20, toSend.size());
+        assertTrue(toSend.stream().allMatch(e ->
+                e.getStatus() == OutboxEventStatus.PENDING && e.getNextRetryAt() == null));
+
+        var retries = outboxEventRepository.findRetryTransfersToSend();
+        assertEquals(1, retries.size());
+        assertEquals(due.getEventId(), retries.getFirst().getEventId());
+    }
+
+    private OutboxEvent saveEvent(OutboxEventStatus status, Instant nextRetryAt) {
+        UUID operationId = UUID.randomUUID();
+        transferRepository.save(Transfer.builder()
+                .operationId(operationId)
+                .operationType(OperationType.DEPOSIT)
+                .recipientUuid(UUID.randomUUID())
+                .currency(Currency.RUB)
+                .amount(BigDecimal.TEN)
+                .status(TransferStatus.CREATED)
+                .build());
+        return outboxEventRepository.save(OutboxEvent.builder()
+                .operationId(operationId)
+                .topic("payment-commands")
+                .payload("{}")
+                .status(status)
+                .nextRetryAt(nextRetryAt)
+                .publishedAt(status == OutboxEventStatus.PUBLISHED ? Instant.now() : null)
+                .build());
     }
 
     @Test
@@ -409,7 +418,6 @@ class TransferIntegrationTest {
         UUID recipient = UUID.randomUUID();
         String body = """
                 {
-                  "operationType": "TRANSFER",
                   "senderUuid": "%s",
                   "recipientUuid": "%s",
                   "currency": "RUB",

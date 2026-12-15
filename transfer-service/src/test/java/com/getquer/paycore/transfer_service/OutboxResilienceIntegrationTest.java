@@ -152,7 +152,7 @@ class OutboxResilienceIntegrationTest {
     }
 
     @Test
-    void exhaustionOfMaxAttemptsMarksOutboxEventFailed() {
+    void fifthFailureSchedulesAnotherRetryWithoutFinalizingTransfer() {
         UUID operationId = UUID.randomUUID();
         transferRepository.save(Transfer.builder()
                 .operationId(operationId)
@@ -179,12 +179,24 @@ class OutboxResilienceIntegrationTest {
 
         outboxRetryPublish.publishRetries();
 
-        OutboxEvent failed = outboxEventRepository.findById(event.getEventId()).orElseThrow();
-        assertEquals(OutboxEventStatus.FAILED, failed.getStatus());
-        assertEquals(5, failed.getAttemptCount());
-        assertNotNull(failed.getLastError());
+        OutboxEvent pending = outboxEventRepository.findById(event.getEventId()).orElseThrow();
+        assertEquals(OutboxEventStatus.PENDING, pending.getStatus());
+        assertEquals(5, pending.getAttemptCount());
+        assertNotNull(pending.getLastError());
+        assertTrue(pending.getNextRetryAt().isAfter(Instant.now()));
         assertTrue(outboxEventRepository.findRetryTransfersToSend().isEmpty());
-        assertEquals(TransferStatus.FAILED, transferRepository.findById(operationId).orElseThrow().getStatus());
+        assertEquals(TransferStatus.CREATED, transferRepository.findById(operationId).orElseThrow().getStatus());
+
+        pending.setNextRetryAt(Instant.now().minusSeconds(1));
+        outboxEventRepository.save(pending);
+        reset(kafkaTemplate);
+        outboxRetryPublish.publishRetries();
+
+        OutboxEvent published = outboxEventRepository.findById(event.getEventId()).orElseThrow();
+        assertEquals(OutboxEventStatus.PUBLISHED, published.getStatus());
+        assertEquals(6, published.getAttemptCount());
+        assertNull(published.getLastError());
+        assertEquals(TransferStatus.IN_PROGRESS, transferRepository.findById(operationId).orElseThrow().getStatus());
     }
 
     @Test
@@ -243,7 +255,7 @@ class OutboxResilienceIntegrationTest {
     }
 
     @Test
-    void kafkaAckFollowedByPostgresRollbackKeepsOutboxPendingForAtLeastOnceRetry() {
+    void rollbackAfterKafkaAckKeepsClaimUntilRetryWindowExpires() {
         UUID operationId = UUID.randomUUID();
         transferService.execute(new TransferCommand(
                 operationId,
@@ -256,12 +268,16 @@ class OutboxResilienceIntegrationTest {
         doThrow(new RuntimeException("Simulated DB failure after Kafka ACK"))
                 .when(transferRepositorySpy).markInProgress(operationId);
 
-        assertThrows(RuntimeException.class, () -> outboxPublisher.publish());
+        var failure = assertThrows(RuntimeException.class, outboxPublisher::publish);
+        assertEquals("Simulated DB failure after Kafka ACK", failure.getMessage());
 
-        // PostgreSQL rolled back: OutboxEvent remains PENDING and Transfer remains CREATED
+        // The claim committed before Kafka ACK. Only markPublished rolled back.
         OutboxEvent rolledBackEvent = outboxEventRepository.findAll().getFirst();
-        assertEquals(OutboxEventStatus.PENDING, rolledBackEvent.getStatus());
-        assertEquals(0, rolledBackEvent.getAttemptCount());
+        assertEquals(OutboxEventStatus.PROCESSING, rolledBackEvent.getStatus());
+        assertEquals(1, rolledBackEvent.getAttemptCount());
+        assertTrue(rolledBackEvent.getNextRetryAt().isAfter(Instant.now()));
+        assertTrue(outboxEventRepository.findTransfersToSend().isEmpty());
+        assertTrue(outboxEventRepository.findRetryTransfersToSend().isEmpty());
         assertNull(rolledBackEvent.getPublishedAt());
         assertEquals(TransferStatus.CREATED, transferRepository.findById(operationId).orElseThrow().getStatus());
 
@@ -284,5 +300,17 @@ class OutboxResilienceIntegrationTest {
             }
             assertTrue(found, "Kafka must have received the ACKed message even though DB rolled back");
         }
+
+        reset(transferRepositorySpy);
+        rolledBackEvent.setNextRetryAt(Instant.now().minusSeconds(1));
+        outboxEventRepository.save(rolledBackEvent);
+        outboxRetryPublish.publishRetries();
+
+        OutboxEvent retried = outboxEventRepository.findById(rolledBackEvent.getEventId()).orElseThrow();
+        assertEquals(OutboxEventStatus.PUBLISHED, retried.getStatus());
+        assertEquals(2, retried.getAttemptCount());
+        assertNull(retried.getNextRetryAt());
+        assertNotNull(retried.getPublishedAt());
+        assertEquals(TransferStatus.IN_PROGRESS, transferRepository.findById(operationId).orElseThrow().getStatus());
     }
 }

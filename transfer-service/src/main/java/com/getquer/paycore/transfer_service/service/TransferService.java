@@ -3,7 +3,9 @@ package com.getquer.paycore.transfer_service.service;
 import com.getquer.paycore.transfer_service.dto.request.TransferCommand;
 import com.getquer.paycore.transfer_service.dto.response.TransferResponse;
 import com.getquer.paycore.transfer_service.entity.Transfer;
+import com.getquer.paycore.transfer_service.enums.OperationType;
 import com.getquer.paycore.transfer_service.exception.IdempotencyConflictException;
+import com.getquer.paycore.transfer_service.exception.SelfTransferException;
 import com.getquer.paycore.transfer_service.exception.InvalidAmountException;
 import com.getquer.paycore.transfer_service.exception.TransferNotFoundException;
 import com.getquer.paycore.transfer_service.outbox.OutboxService;
@@ -36,16 +38,23 @@ public class TransferService {
             throw new InvalidAmountException("Сумма операции должна быть больше нуля");
         }
 
+        if (command.operationType() == OperationType.TRANSFER && command.senderUuid() != null
+                && command.senderUuid().equals(command.recipientUuid())) {
+            throw new SelfTransferException();
+        }
+
         int inserted = transferRepository.insertIfAbsent(command, idempotencyKey);
         if (inserted == 0) {
-            Transfer existing = transferRepository.findByIdempotencyKey(idempotencyKey).orElseThrow();
+            Transfer existing = transferRepository.findByIdempotencyKey(idempotencyKey)
+                    .orElseThrow(() -> new IllegalStateException(
+                            "После конфликта не найдена операция по idempotencyKey=" + idempotencyKey));
             validateIdempotency(existing, command);
             return mapToDto(existing);
         }
 
-        TransferResponse response = mapToDto(transferRepository.
-                findById(command.operationId()).orElseThrow()
-        );
+        TransferResponse response = mapToDto(transferRepository.findById(command.operationId())
+                .orElseThrow(() -> new IllegalStateException(
+                        "После вставки не найдена операция operationId=" + command.operationId())));
         log.info("Операция operationId={} успешно зарегистрирована со статусом {}",
                 response.operationId(), response.status());
         outboxService.register(command);

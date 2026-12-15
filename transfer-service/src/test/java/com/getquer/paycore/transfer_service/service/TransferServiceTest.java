@@ -38,6 +38,20 @@ class TransferServiceTest {
     private TransferService transferService;
 
     @Test
+    void reportsMissingTransferAfterConflictOrInsert() {
+        UUID key = UUID.randomUUID();
+        var command = new TransferCommand(UUID.randomUUID(), OperationType.DEPOSIT, null,
+                UUID.randomUUID(), BigDecimal.TEN, Currency.RUB);
+        when(transferRepository.insertIfAbsent(command, key)).thenReturn(0, 1);
+
+        var conflict = assertThrows(IllegalStateException.class, () -> transferService.execute(command, key));
+        assertTrue(conflict.getMessage().contains(key.toString()));
+        var missing = assertThrows(IllegalStateException.class, () -> transferService.execute(command, key));
+        assertTrue(missing.getMessage().contains(command.operationId().toString()));
+        verifyNoInteractions(outboxService);
+    }
+
+    @Test
     void executeThrowsInvalidAmountWhenAmountIsNullOrNonPositive() {
         UUID opId = UUID.randomUUID();
         UUID sender = UUID.randomUUID();
