@@ -13,7 +13,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -98,5 +100,24 @@ class InboxProcessorTest {
         processor.process(message);
 
         verifyNoInteractions(eventRepository, outboxService);
+    }
+
+    @Test
+    void lockFailureDoesNotConsumeAnAttempt() {
+        doThrow(new CannotAcquireLockException("busy")).when(executionService).execute(message);
+        processor.process(message);
+        verifyNoInteractions(eventRepository, outboxService);
+    }
+
+    @Test
+    void constraintViolationIsFinalAndDoesNotExposeSqlToConsumers() {
+        var error = new DataIntegrityViolationException("constraint details");
+        doThrow(error).when(executionService).execute(message);
+        when(eventRepository.recordFailure(message.eventId(), error.getMessage(), true))
+                .thenReturn(Optional.of(InboxEventStatus.FAILED));
+
+        processor.process(message);
+
+        verify(outboxService).registerEvent(message.eventId(), message.operationId(), "FAILED", "DATA_INTEGRITY_VIOLATION");
     }
 }

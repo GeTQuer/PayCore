@@ -27,6 +27,12 @@ public class OutboxService {
 
         OutboxEntity existing = outboxRepository.findByOperationId(operationId)
                 .orElseThrow(() -> new IllegalStateException("Отсутствует результат для operationId=" + operationId));
+        // A rejected duplicate must not replace an already committed payment result.
+        if (PaymentResultStatus.FAILED.name().equals(status) && !eventId.equals(existing.getEventId())) {
+            log.warn("Сохранён исходный результат операции {} для события {}, отклонено событие {}",
+                    operationId, existing.getEventId(), eventId);
+            return existing;
+        }
         if (!existing.getStatus().name().equals(status)) {
             log.warn("Конфликт результата платежа: operationId={}, existingStatus={}, requestedStatus={}",
                     operationId, existing.getStatus(), status);
