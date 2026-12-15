@@ -60,26 +60,23 @@ public class NotificationService {
             throw new IllegalArgumentException("Неполные реквизиты платежа: " + result.eventId());
         }
         switch (result.operationType()) {
-            case DEPOSIT -> save(result, recipient, NotificationType.DEPOSIT);
-            case WITHDRAW -> save(result, sender, NotificationType.WITHDRAW);
+            case DEPOSIT -> applyStrategy(result, NotificationType.DEPOSIT);
+            case WITHDRAW -> applyStrategy(result, NotificationType.WITHDRAW);
             case TRANSFER -> {
                 if (sender != null && !sender.equals(recipient)) {
-                    save(result, sender, NotificationType.TRANSFER_OUT);
+                    applyStrategy(result, NotificationType.TRANSFER_OUT);
                 }
                 if (recipient != null) {
-                    save(result, recipient, NotificationType.TRANSFER_IN);
+                    applyStrategy(result, NotificationType.TRANSFER_IN);
                 }
             }
         }
     }
 
-    private void save(PaymentResult result, UUID ownerId, NotificationType type) {
-        if (ownerId == null) {
-            throw new IllegalArgumentException("Нет владельца для " + type);
-        }
-        String message = strategies.get(type).message(result);
-        repository.registerEvent(UUID.randomUUID(), result, ownerId, type, message)
-                .ifPresent(publisher::publishEvent);
+    private void applyStrategy(PaymentResult result, NotificationType type) {
+        Strategy strategy = strategies.get(type);
+        strategy.validate(result);
+        strategy.saveOperation(result).ifPresent(publisher::publishEvent);
     }
 
     public List<Notification> history(UUID ownerId, int page, int size) {

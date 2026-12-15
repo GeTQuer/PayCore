@@ -35,7 +35,8 @@ class NotificationFlowTest {
     private final NotificationRepository repository = mock(NotificationRepository.class);
     private final ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
     private final NotificationService service = new NotificationService(repository, publisher,
-            List.of(new DepositStrategy(), new WithdrawStrategy(), new TransferInStrategy(), new TransferOutStrategy()));
+            List.of(new DepositStrategy(repository), new WithdrawStrategy(repository),
+                    new TransferInStrategy(repository), new TransferOutStrategy(repository)));
     private final NotificationStream stream = new NotificationStream();
     private final Notification notification = new Notification(UUID.randomUUID(), UUID.randomUUID(),
             UUID.randomUUID(), sender, "TRANSFER_OUT", "Transfer", false, OffsetDateTime.now());
@@ -90,6 +91,29 @@ class NotificationFlowTest {
         verify(repository).registerEvent(any(), any(), eq(sender), eq(NotificationType.WITHDRAW),
                 eq("Не удалось снять 10 RUB."));
         verifyNoMoreInteractions(repository);
+    }
+
+    @Test
+    void rejectsInvalidParticipantsBeforeSaving() {
+        for (var type : List.of(OperationType.DEPOSIT, OperationType.WITHDRAW)) {
+            var invalid = new PaymentResult(UUID.randomUUID(), UUID.randomUUID(), PaymentResultStatus.SUCCESS,
+                    null, type, sender, recipient, BigDecimal.TEN, Currency.getInstance("RUB"), null);
+            assertThrows(IllegalArgumentException.class, () -> service.execute(invalid));
+        }
+        verifyNoInteractions(repository, publisher);
+    }
+
+    @Test
+    void propagatesSecondInsertFailureToTransactionBoundary() {
+        var result = transfer(recipient);
+        var failure = new org.springframework.dao.DataAccessResourceFailureException("Database unavailable");
+        when(repository.registerEvent(any(), eq(result), eq(sender), eq(NotificationType.TRANSFER_OUT), anyString()))
+                .thenReturn(Optional.of(notification));
+        when(repository.registerEvent(any(), eq(result), eq(recipient), eq(NotificationType.TRANSFER_IN), anyString()))
+                .thenThrow(failure);
+
+        assertSame(failure, assertThrows(failure.getClass(), () -> service.execute(result)));
+        verify(repository).registerEvent(any(), eq(result), eq(sender), eq(NotificationType.TRANSFER_OUT), anyString());
     }
 
     @Test
