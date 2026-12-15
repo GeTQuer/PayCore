@@ -169,7 +169,6 @@ $deposit = Send-PayCoreRequest "$transfers/deposit" $deposit $depositHeaders
 Wait-PayCoreResult $deposit.operationId
 
 $transferBody = @{
-    operationType = 'TRANSFER'
     senderUuid = $source.uuid
     recipientUuid = $target.uuid
     currency = 'RUB'
@@ -204,7 +203,7 @@ $a, $b | Format-Table uuid, balance, currency
 | --- | --- | --- |
 | POST | `/transfers/deposit` | `recipientUuid`, `amount`, `currency` |
 | POST | `/transfers/withdraw` | `senderUuid`, `amount`, `currency` |
-| POST | `/transfers/transfer` | `operationType: "TRANSFER"`, `senderUuid`, `recipientUuid`, `amount`, `currency` |
+| POST | `/transfers/transfer` | `senderUuid`, `recipientUuid`, `amount`, `currency` |
 | GET | `/transfers/{operationId}` | Состояние команды, реквизиты и поле `errorMessage` |
 
 ### Payment Service · порт 8080
@@ -220,7 +219,7 @@ $a, $b | Format-Table uuid, balance, currency
 | POST | `/operations/transfer` | `operationId`, `senderUuid`, `recipientUuid`, `amount` |
 | GET | `/operations/{operationId}` | Выполненная операция |
 
-Валюты счетов — `RUB`, `USD`, `EUR`. Для перевода нужны два разных активных счёта в одной валюте. При несовпадении валют команды и счетов Payment Service сразу возвращает через Kafka `FAILED` с кодом `CURRENCY_MISMATCH`. Балансы сохраняются, повторных попыток исполнения нет.
+Валюты счетов — `RUB`, `USD`, `EUR`. Для перевода нужны два разных активных счёта в одной валюте. Transfer Service возвращает HTTP 400 до регистрации операции, если UUID счетов совпадают. Тип операции задаёт эндпоинт. Старые клиенты могут передать `operationType` со значением `TRANSFER` для перевода. При несовпадении валют команды и счетов Payment Service сразу возвращает через Kafka `FAILED` с кодом `CURRENCY_MISMATCH`. Балансы сохраняются, повторных попыток исполнения нет.
 
 Прямой вызов `/operations/*` выполняет операцию синхронно в Payment Service. Для проверки всей цепочки через Kafka отправляйте команды в `/transfers/*`. Пока команда обрабатывается, поиск операции в Payment Service может вернуть `404`.
 
@@ -229,8 +228,8 @@ $a, $b | Format-Table uuid, balance, currency
 | Обработчик | Поведение текущей реализации |
 | --- | --- |
 | Первичная публикация команд | Transfer Service выбирает до 20 новых событий. Пауза между завершением прохода и следующим запуском — 10 секунд. |
-| Повторная публикация команд | Четыре воркера выбирают до 20 событий каждый. После завершения группы планировщик ждёт 5 секунд. При захвате `PROCESSING` получает срок повторной обработки 60 секунд. |
-| Обработка Inbox | Payment Service проверяет готовые события с паузой 5 секунд. При `CURRENCY_MISMATCH` отказ окончательный с первой попытки. Для остальных ошибок, переданных в `recordFailure`, пятая неудача переводит событие в `FAILED` и создаёт исходящий результат. Ошибки доступа к БД обрабатываются отдельно. |
+| Повторная публикация команд | Число попыток публикации не ограничено. Четыре воркера выбирают до 20 событий каждый. После завершения группы планировщик ждёт 5 секунд. При захвате `PROCESSING` получает срок повторной обработки 60 секунд. |
+| Обработка Inbox | Payment Service проверяет готовые события каждые 5 секунд. Бизнес-отказы, включая нехватку средств, и постоянные ошибки данных завершают обработку сразу. При недоступности БД и временных сбоях блокировок счётчик сохраняется. Для остальных ошибок пятая неудача переводит событие в `FAILED`. |
 | Публикация результатов | Payment Service выбирает до 20 событий без `published_at`. После подтверждения Kafka записывает время публикации. |
 | Чтение результатов | Для повторяемых ошибок Kafka Consumer настроены три повтора с паузой 1 секунду. Для необрабатываемых результатов предусмотрен топик `payment-results.DLT`. |
 
