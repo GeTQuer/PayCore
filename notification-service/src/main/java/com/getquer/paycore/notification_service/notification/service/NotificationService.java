@@ -1,7 +1,7 @@
 package com.getquer.paycore.notification_service.notification.service;
 
 import com.getquer.paycore.notification_service.notification.Notification;
-import com.getquer.paycore.notification_service.notification.consumer.PaymentResult;
+import com.getquer.paycore.contracts.PaymentResult;
 import com.getquer.paycore.notification_service.notification.NotificationRepository;
 import com.getquer.paycore.notification_service.notification.NotificationType;
 import com.getquer.paycore.notification_service.notification.strategy.Strategy;

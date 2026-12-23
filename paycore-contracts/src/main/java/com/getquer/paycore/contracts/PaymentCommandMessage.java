@@ -1,7 +1,4 @@
-package com.getquer.paycore.transfer_service.dto;
-
-import com.getquer.paycore.transfer_service.enums.Currency;
-import com.getquer.paycore.transfer_service.enums.OperationType;
+package com.getquer.paycore.contracts;
 
 import java.math.BigDecimal;
 import java.time.Instant;

@@ -1,9 +1,9 @@
 package com.getquer.paycore.payment_service.outbox.repository;
 
-import com.getquer.paycore.payment_service.common.enums.Currency;
-import com.getquer.paycore.payment_service.operation.enums.OperationType;
+import com.getquer.paycore.contracts.Currency;
+import com.getquer.paycore.contracts.OperationType;
 import com.getquer.paycore.payment_service.outbox.OutboxPublishStatus;
-import com.getquer.paycore.payment_service.outbox.PaymentResultStatus;
+import com.getquer.paycore.contracts.PaymentResultStatus;
 import lombok.Builder;
 import lombok.Value;
 import org.jspecify.annotations.Nullable;

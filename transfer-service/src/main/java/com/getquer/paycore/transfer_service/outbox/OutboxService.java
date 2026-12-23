@@ -1,6 +1,6 @@
 package com.getquer.paycore.transfer_service.outbox;
 
-import com.getquer.paycore.transfer_service.dto.PaymentCommandMessage;
+import com.getquer.paycore.contracts.PaymentCommandMessage;
 import com.getquer.paycore.transfer_service.dto.request.TransferCommand;
 import com.getquer.paycore.transfer_service.entity.OutboxEvent;
 import com.getquer.paycore.transfer_service.exception.OutboxRegistrationException;

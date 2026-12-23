@@ -1,6 +1,6 @@
 package com.getquer.paycore.notification_service.notification;
 
-import com.getquer.paycore.notification_service.OperationType;
+import com.getquer.paycore.contracts.OperationType;
 
 import java.util.UUID;
 

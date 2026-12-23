@@ -10,9 +10,9 @@ import com.getquer.paycore.payment_service.account.exceptions.CurrencyMismatchEx
 import com.getquer.paycore.payment_service.account.exceptions.InvalidAmountException;
 import com.getquer.paycore.payment_service.account.repository.JdbcAccountRepository;
 import com.getquer.paycore.payment_service.account.service.strategy.PaymentStrategy;
-import com.getquer.paycore.payment_service.common.enums.Currency;
+import com.getquer.paycore.contracts.Currency;
 import com.getquer.paycore.payment_service.operation.entity.PaymentOperation;
-import com.getquer.paycore.payment_service.operation.enums.OperationType;
+import com.getquer.paycore.contracts.OperationType;
 import com.getquer.paycore.payment_service.operation.exceptions.IdempotencyConflictException;
 import com.getquer.paycore.payment_service.operation.exceptions.InvalidPaymentCommandException;
 import com.getquer.paycore.payment_service.operation.exceptions.OperationNotFoundException;

@@ -1,9 +1,9 @@
 package com.getquer.paycore.payment_service.outbox.repository.rowmapper;
 
-import com.getquer.paycore.payment_service.common.enums.Currency;
-import com.getquer.paycore.payment_service.operation.enums.OperationType;
+import com.getquer.paycore.contracts.Currency;
+import com.getquer.paycore.contracts.OperationType;
 import com.getquer.paycore.payment_service.outbox.OutboxPublishStatus;
-import com.getquer.paycore.payment_service.outbox.PaymentResultStatus;
+import com.getquer.paycore.contracts.PaymentResultStatus;
 import com.getquer.paycore.payment_service.outbox.repository.OutboxEntity;
 import org.springframework.jdbc.core.RowMapper;
 

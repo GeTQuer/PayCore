@@ -3,7 +3,7 @@ package com.getquer.paycore.payment_service.testing;
 import com.getquer.paycore.payment_service.account.entity.Account;
 import com.getquer.paycore.payment_service.account.enums.AccountStatus;
 import com.getquer.paycore.payment_service.account.repository.mapper.AccountRowMapper;
-import com.getquer.paycore.payment_service.common.enums.Currency;
+import com.getquer.paycore.contracts.Currency;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;

@@ -5,7 +5,7 @@ import com.getquer.paycore.transfer_service.dto.request.TransferCommand;
 import com.getquer.paycore.transfer_service.dto.request.TransferRequest;
 import com.getquer.paycore.transfer_service.dto.request.WithdrawRequest;
 import com.getquer.paycore.transfer_service.dto.response.TransferResponse;
-import com.getquer.paycore.transfer_service.enums.OperationType;
+import com.getquer.paycore.contracts.OperationType;
 import com.getquer.paycore.transfer_service.service.TransferService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;

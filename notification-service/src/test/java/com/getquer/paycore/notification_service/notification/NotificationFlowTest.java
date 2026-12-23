@@ -1,8 +1,8 @@
 package com.getquer.paycore.notification_service.notification;
 
-import com.getquer.paycore.notification_service.OperationType;
-import com.getquer.paycore.notification_service.PaymentResultStatus;
-import com.getquer.paycore.notification_service.notification.consumer.PaymentResult;
+import com.getquer.paycore.contracts.OperationType;
+import com.getquer.paycore.contracts.PaymentResultStatus;
+import com.getquer.paycore.contracts.PaymentResult;
 import com.getquer.paycore.notification_service.notification.consumer.PaymentResultListener;
 import com.getquer.paycore.notification_service.notification.controller.NotificationController;
 import com.getquer.paycore.notification_service.notification.service.NotificationService;
@@ -19,7 +19,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
-import java.util.Currency;
+import com.getquer.paycore.contracts.Currency;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -43,7 +43,7 @@ class NotificationFlowTest {
 
     private PaymentResult transfer(UUID target) {
         return new PaymentResult(notification.eventId(), notification.operationId(), PaymentResultStatus.SUCCESS,
-                null, OperationType.TRANSFER, sender, target, BigDecimal.TEN, Currency.getInstance("RUB"), null);
+                null, OperationType.TRANSFER, sender, target, BigDecimal.TEN, Currency.RUB, null);
     }
 
     @Test
@@ -73,7 +73,7 @@ class NotificationFlowTest {
     @Test
     void failedTransferWithMissingRecipientOnlyNotifiesSender() {
         service.execute(new PaymentResult(UUID.randomUUID(), UUID.randomUUID(), PaymentResultStatus.FAILED,
-                null, OperationType.TRANSFER, sender, null, BigDecimal.ONE, Currency.getInstance("USD"), "ACCOUNT_NOT_FOUND"));
+                null, OperationType.TRANSFER, sender, null, BigDecimal.ONE, Currency.USD, "ACCOUNT_NOT_FOUND"));
         verify(repository).registerEvent(any(), any(), eq(sender), eq(NotificationType.TRANSFER_OUT),
                 contains("Не удалось"));
         verifyNoMoreInteractions(repository);
@@ -81,7 +81,7 @@ class NotificationFlowTest {
 
     @Test
     void depositGoesToRecipientAndWithdrawalToSender() {
-        var currency = Currency.getInstance("RUB");
+        var currency = Currency.RUB;
         service.execute(new PaymentResult(UUID.randomUUID(), UUID.randomUUID(), PaymentResultStatus.SUCCESS,
                 null, OperationType.DEPOSIT, null, recipient, BigDecimal.TEN, currency, null));
         service.execute(new PaymentResult(UUID.randomUUID(), UUID.randomUUID(), PaymentResultStatus.FAILED,
@@ -97,7 +97,7 @@ class NotificationFlowTest {
     void rejectsInvalidParticipantsBeforeSaving() {
         for (var type : List.of(OperationType.DEPOSIT, OperationType.WITHDRAW)) {
             var invalid = new PaymentResult(UUID.randomUUID(), UUID.randomUUID(), PaymentResultStatus.SUCCESS,
-                    null, type, sender, recipient, BigDecimal.TEN, Currency.getInstance("RUB"), null);
+                    null, type, sender, recipient, BigDecimal.TEN, Currency.RUB, null);
             assertThrows(IllegalArgumentException.class, () -> service.execute(invalid));
         }
         verifyNoInteractions(repository, publisher);

@@ -1,7 +1,7 @@
 package com.getquer.paycore.payment_service.inbox.processor;
 
 
-import com.getquer.paycore.payment_service.inbox.PaymentCommandMessage;
+import com.getquer.paycore.contracts.PaymentCommandMessage;
 import com.getquer.paycore.payment_service.inbox.entity.InboxEvent;
 import com.getquer.paycore.payment_service.inbox.repository.InboxEventRepository;
 import lombok.extern.slf4j.Slf4j;

@@ -11,11 +11,11 @@ import com.getquer.paycore.payment_service.account.exceptions.InvalidAmountExcep
 import com.getquer.paycore.payment_service.account.exceptions.SelfTransferException;
 import com.getquer.paycore.payment_service.operation.exceptions.IdempotencyConflictException;
 import com.getquer.paycore.payment_service.operation.exceptions.InvalidPaymentCommandException;
-import com.getquer.paycore.payment_service.inbox.PaymentCommandMessage;
+import com.getquer.paycore.contracts.PaymentCommandMessage;
 import com.getquer.paycore.payment_service.inbox.enums.InboxEventStatus;
 import com.getquer.paycore.payment_service.inbox.repository.InboxEventRepository;
 import com.getquer.paycore.payment_service.outbox.OutboxService;
-import com.getquer.paycore.payment_service.outbox.PaymentResultStatus;
+import com.getquer.paycore.contracts.PaymentResultStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.NonTransientDataAccessException;

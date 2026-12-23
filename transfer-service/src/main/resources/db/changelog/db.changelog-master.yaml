@@ -9,3 +9,5 @@ databaseChangeLog:
       file: db/changelog/004-transfer-idempotency-key.sql
   - include:
       file: db/changelog/005-transfer-currency.sql
+  - include:
+      file: db/changelog/006-outbox-polling-indexes.sql

@@ -4,7 +4,7 @@ import com.getquer.paycore.payment_service.account.entity.Account;
 import com.getquer.paycore.payment_service.account.enums.AccountStatus;
 import com.getquer.paycore.payment_service.account.enums.AccountUpdateResult;
 import com.getquer.paycore.payment_service.account.enums.BalanceUpdateResult;
-import com.getquer.paycore.payment_service.common.enums.Currency;
+import com.getquer.paycore.contracts.Currency;
 
 import java.math.BigDecimal;
 import java.util.List;

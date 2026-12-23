@@ -6,7 +6,7 @@ import com.getquer.paycore.payment_service.account.entity.Account;
 import com.getquer.paycore.payment_service.account.repository.JdbcAccountRepository;
 import com.getquer.paycore.payment_service.account.service.AccountService;
 import com.getquer.paycore.payment_service.operation.entity.PaymentOperation;
-import com.getquer.paycore.payment_service.operation.enums.OperationType;
+import com.getquer.paycore.contracts.OperationType;
 import com.getquer.paycore.payment_service.operation.exceptions.IdempotencyConflictException;
 import com.getquer.paycore.payment_service.operation.repository.JdbcPaymentOperationRepository;
 import com.getquer.paycore.payment_service.testing.AccountFixtures;

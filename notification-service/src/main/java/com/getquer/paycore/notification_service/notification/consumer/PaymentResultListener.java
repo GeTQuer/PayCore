@@ -1,5 +1,6 @@
 package com.getquer.paycore.notification_service.notification.consumer;
 
+import com.getquer.paycore.contracts.PaymentResult;
 import com.getquer.paycore.notification_service.notification.service.NotificationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

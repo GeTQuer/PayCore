@@ -1,8 +1,8 @@
 package com.getquer.paycore.transfer_service.dto.request;
 
 import com.fasterxml.jackson.annotation.JsonSetter;
-import com.getquer.paycore.transfer_service.enums.Currency;
-import com.getquer.paycore.transfer_service.enums.OperationType;
+import com.getquer.paycore.contracts.Currency;
+import com.getquer.paycore.contracts.OperationType;
 import jakarta.validation.constraints.Digits;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;

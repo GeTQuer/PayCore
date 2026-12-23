@@ -1,12 +1,14 @@
 package com.getquer.paycore.transfer_service;
 
-import com.getquer.paycore.transfer_service.enums.Currency;
+import com.getquer.paycore.contracts.Currency;
 import com.getquer.paycore.transfer_service.dto.request.TransferCommand;
 import com.getquer.paycore.transfer_service.entity.OutboxEvent;
 import com.getquer.paycore.transfer_service.entity.Transfer;
-import com.getquer.paycore.transfer_service.enums.OperationType;
+import com.getquer.paycore.contracts.OperationType;
 import com.getquer.paycore.transfer_service.exception.OutboxRegistrationException;
 import com.getquer.paycore.transfer_service.outbox.OutboxPublisher;
+import com.getquer.paycore.transfer_service.outbox.OutboxRetryScheduler;
+import com.getquer.paycore.transfer_service.outbox.OutboxScheduler;
 import com.getquer.paycore.transfer_service.outbox.OutboxRetryPublish;
 import com.getquer.paycore.transfer_service.outbox.OutboxService;
 import com.getquer.paycore.transfer_service.repository.OutboxEventRepository;
@@ -24,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -51,6 +54,7 @@ import static org.mockito.Mockito.*;
 
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
+@MockitoBean(types = {OutboxScheduler.class, OutboxRetryScheduler.class})
 class OutboxResilienceIntegrationTest {
 
     @Autowired

@@ -11,8 +11,8 @@ import com.getquer.paycore.payment_service.account.exceptions.InsufficientFundsE
 import com.getquer.paycore.payment_service.account.exceptions.SelfTransferException;
 import com.getquer.paycore.payment_service.account.enums.BalanceUpdateResult;
 import com.getquer.paycore.payment_service.account.repository.JdbcAccountRepository;
-import com.getquer.paycore.payment_service.common.enums.Currency;
-import com.getquer.paycore.payment_service.operation.enums.OperationType;
+import com.getquer.paycore.contracts.Currency;
+import com.getquer.paycore.contracts.OperationType;
 import com.getquer.paycore.payment_service.operation.exceptions.InvalidPaymentCommandException;
 import org.junit.jupiter.api.Test;
 

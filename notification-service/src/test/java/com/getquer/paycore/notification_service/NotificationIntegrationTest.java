@@ -2,7 +2,7 @@ package com.getquer.paycore.notification_service;
 
 import com.getquer.paycore.notification_service.notification.NotificationType;
 import com.getquer.paycore.notification_service.notification.SavedNotification;
-import com.getquer.paycore.notification_service.notification.consumer.PaymentResult;
+import com.getquer.paycore.contracts.PaymentResult;
 import com.getquer.paycore.notification_service.notification.service.NotificationService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -11,7 +11,9 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.math.BigDecimal;
-import java.util.Currency;
+import com.getquer.paycore.contracts.Currency;
+import com.getquer.paycore.contracts.OperationType;
+import com.getquer.paycore.contracts.PaymentResultStatus;
 import java.util.List;
 import java.util.UUID;
 
@@ -43,7 +45,7 @@ class NotificationIntegrationTest {
                 sender,
                 recipient,
                 new BigDecimal("1000.00"),
-                Currency.getInstance("RUB"),
+                Currency.RUB,
                 null
         );
 
@@ -73,7 +75,7 @@ class NotificationIntegrationTest {
                 sender,
                 recipient,
                 new BigDecimal("1000.00"),
-                Currency.getInstance("RUB"),
+                Currency.RUB,
                 null
         );
         PaymentResult secondRes = new PaymentResult(
@@ -85,7 +87,7 @@ class NotificationIntegrationTest {
                 sender,
                 recipient,
                 new BigDecimal("1000.00"),
-                Currency.getInstance("RUB"),
+                Currency.RUB,
                 null
         );
 
@@ -121,7 +123,7 @@ class NotificationIntegrationTest {
                 owner,
                 owner,
                 new BigDecimal("1000.00"),
-                Currency.getInstance("RUB"),
+                Currency.RUB,
                 null
         );
 

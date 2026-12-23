@@ -1,6 +1,6 @@
 package com.getquer.paycore.transfer_service.repository;
 
-import com.getquer.paycore.transfer_service.dto.PaymentCommandMessage;
+import com.getquer.paycore.contracts.PaymentCommandMessage;
 import com.getquer.paycore.transfer_service.entity.OutboxEvent;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -44,7 +44,7 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, UUID> 
                     FROM outbox_events
                     WHERE status = 'PENDING'
                       AND next_retry_at IS NULL
-                    ORDER BY created_at
+                    ORDER BY created_at, event_id
                     LIMIT 20
                     FOR UPDATE SKIP LOCKED
                     """,
@@ -59,7 +59,7 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, UUID> 
                     WHERE status in ('PENDING','PROCESSING')
                       AND next_retry_at IS NOT NULL
                       AND next_retry_at <= CURRENT_TIMESTAMP
-                    ORDER BY next_retry_at
+                    ORDER BY next_retry_at, event_id
                     LIMIT 20
                     FOR UPDATE SKIP LOCKED
                     """,

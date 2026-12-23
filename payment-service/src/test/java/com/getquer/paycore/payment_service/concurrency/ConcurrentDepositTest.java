@@ -6,7 +6,7 @@ import com.getquer.paycore.payment_service.account.dto.AccountResponse;
 import com.getquer.paycore.payment_service.account.entity.Account;
 import com.getquer.paycore.payment_service.account.service.AccountService;
 import com.getquer.paycore.payment_service.operation.entity.PaymentOperation;
-import com.getquer.paycore.payment_service.operation.enums.OperationType;
+import com.getquer.paycore.contracts.OperationType;
 import com.getquer.paycore.payment_service.testing.AccountFixtures;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

@@ -9,7 +9,7 @@ import com.getquer.paycore.payment_service.account.exceptions.CurrencyMismatchEx
 import com.getquer.paycore.payment_service.account.exceptions.InsufficientFundsException;
 import com.getquer.paycore.payment_service.account.exceptions.SelfTransferException;
 import com.getquer.paycore.payment_service.account.repository.AccountRepository;
-import com.getquer.paycore.payment_service.operation.enums.OperationType;
+import com.getquer.paycore.contracts.OperationType;
 import com.getquer.paycore.payment_service.operation.exceptions.InvalidPaymentCommandException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;

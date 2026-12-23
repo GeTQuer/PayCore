@@ -5,7 +5,7 @@ import com.getquer.paycore.payment_service.account.enums.AccountStatus;
 import com.getquer.paycore.payment_service.account.enums.AccountUpdateResult;
 import com.getquer.paycore.payment_service.account.enums.BalanceUpdateResult;
 import com.getquer.paycore.payment_service.account.repository.mapper.AccountRowMapper;
-import com.getquer.paycore.payment_service.common.enums.Currency;
+import com.getquer.paycore.contracts.Currency;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.support.DataAccessUtils;
 import org.springframework.jdbc.core.JdbcTemplate;

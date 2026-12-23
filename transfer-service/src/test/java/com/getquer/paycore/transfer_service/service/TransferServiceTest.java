@@ -1,10 +1,10 @@
 package com.getquer.paycore.transfer_service.service;
 
-import com.getquer.paycore.transfer_service.enums.Currency;
+import com.getquer.paycore.contracts.Currency;
 import com.getquer.paycore.transfer_service.dto.request.TransferCommand;
 import com.getquer.paycore.transfer_service.dto.response.TransferResponse;
 import com.getquer.paycore.transfer_service.entity.Transfer;
-import com.getquer.paycore.transfer_service.enums.OperationType;
+import com.getquer.paycore.contracts.OperationType;
 import com.getquer.paycore.transfer_service.exception.IdempotencyConflictException;
 import com.getquer.paycore.transfer_service.exception.InvalidAmountException;
 import com.getquer.paycore.transfer_service.exception.TransferNotFoundException;

@@ -1,6 +1,6 @@
 package com.getquer.paycore.notification_service.notification;
 
-import com.getquer.paycore.notification_service.notification.consumer.PaymentResult;
+import com.getquer.paycore.contracts.PaymentResult;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.support.DataAccessUtils;
 import org.springframework.jdbc.core.JdbcTemplate;

@@ -1,7 +1,7 @@
 package com.getquer.paycore.payment_service.account.dto;
 
 import com.getquer.paycore.payment_service.account.enums.AccountStatus;
-import com.getquer.paycore.payment_service.common.enums.Currency;
+import com.getquer.paycore.contracts.Currency;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;

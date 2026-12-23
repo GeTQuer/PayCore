@@ -1,7 +1,7 @@
 package com.getquer.paycore.notification_service.notification;
 
 
-import com.getquer.paycore.notification_service.notification.consumer.PaymentResult;
+import com.getquer.paycore.contracts.PaymentResult;
 
 import java.util.List;
 import java.util.Optional;

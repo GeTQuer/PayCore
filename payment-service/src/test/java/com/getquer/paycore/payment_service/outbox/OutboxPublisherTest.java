@@ -1,7 +1,8 @@
 package com.getquer.paycore.payment_service.outbox;
 
-import com.getquer.paycore.payment_service.common.enums.Currency;
-import com.getquer.paycore.payment_service.operation.enums.OperationType;
+import com.getquer.paycore.contracts.Currency;
+import com.getquer.paycore.contracts.OperationType;
+import com.getquer.paycore.contracts.PaymentResultStatus;
 import com.getquer.paycore.payment_service.outbox.repository.OutboxEntity;
 import com.getquer.paycore.payment_service.outbox.repository.OutboxRepository;
 import org.junit.jupiter.api.BeforeEach;

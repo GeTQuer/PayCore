@@ -50,18 +50,22 @@ public class JdbcOutboxRepository implements OutboxRepository {
     public List<OutboxEntity> findToPublish() {
         return jdbcTemplate.query(
                 """
-                UPDATE outbox_events
-                SET locked_until = CURRENT_TIMESTAMP + INTERVAL '60 seconds'
-                WHERE event_id in (
+                WITH candidates AS (
                     SELECT event_id
                     FROM outbox_events
                     WHERE publish_status = 'PENDING' AND published_at IS NULL
-                        AND (locked_until is null or locked_until <= current_timestamp)
-                    ORDER BY event_id
+                      AND (locked_until IS NULL OR locked_until <= CURRENT_TIMESTAMP)
+                    ORDER BY created_at, event_id
                     LIMIT 20
                     FOR UPDATE SKIP LOCKED
+                ), claimed AS (
+                    UPDATE outbox_events o
+                    SET locked_until = CURRENT_TIMESTAMP + INTERVAL '60 seconds'
+                    FROM candidates c
+                    WHERE o.event_id = c.event_id
+                    RETURNING o.*
                 )
-                RETURNING *
+                SELECT * FROM claimed ORDER BY created_at, event_id
                 """,
                 rowMapper
         );

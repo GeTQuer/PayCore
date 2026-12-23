@@ -1,6 +1,7 @@
 package com.getquer.paycore.payment_service.outbox;
 
 
+import com.getquer.paycore.contracts.PaymentResultStatus;
 import com.getquer.paycore.payment_service.operation.exceptions.IdempotencyConflictException;
 import com.getquer.paycore.payment_service.outbox.repository.OutboxEntity;
 import com.getquer.paycore.payment_service.outbox.repository.OutboxRepository;

@@ -1,12 +1,12 @@
 package com.getquer.paycore.payment_service.inbox.processor;
 
 import com.getquer.paycore.payment_service.account.exceptions.CurrencyMismatchException;
-import com.getquer.paycore.payment_service.common.enums.Currency;
-import com.getquer.paycore.payment_service.inbox.PaymentCommandMessage;
+import com.getquer.paycore.contracts.Currency;
+import com.getquer.paycore.contracts.PaymentCommandMessage;
 import com.getquer.paycore.payment_service.inbox.enums.InboxEventStatus;
 import com.getquer.paycore.payment_service.inbox.repository.InboxEventRepository;
 import com.getquer.paycore.payment_service.inbox.service.InboxFailureService;
-import com.getquer.paycore.payment_service.operation.enums.OperationType;
+import com.getquer.paycore.contracts.OperationType;
 import com.getquer.paycore.payment_service.outbox.OutboxService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

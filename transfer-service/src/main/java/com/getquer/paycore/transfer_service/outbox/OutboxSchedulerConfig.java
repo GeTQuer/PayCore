@@ -6,34 +6,40 @@ import org.springframework.scheduling.TaskScheduler;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 
-import java.util.concurrent.Executor;
-
 @Configuration
 public class OutboxSchedulerConfig {
 
+    public static final int PUBLISH_WORKERS = 4;
     public static final int RETRY_WORKERS = 4;
 
-    @Bean
+    @Bean("outboxTaskScheduler")
     public TaskScheduler outboxTaskScheduler() {
         ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
         scheduler.setPoolSize(2);
         scheduler.setThreadNamePrefix("outbox-scheduler-");
         scheduler.setWaitForTasksToCompleteOnShutdown(true);
         scheduler.setAwaitTerminationSeconds(15);
-        scheduler.initialize();
         return scheduler;
     }
 
     @Bean
-    public Executor outboxRetryExecutor() {
+    public ThreadPoolTaskExecutor outboxPublishExecutor() {
+        return workerPool(PUBLISH_WORKERS, "outbox-publish-");
+    }
+
+    @Bean
+    public ThreadPoolTaskExecutor outboxRetryExecutor() {
+        return workerPool(RETRY_WORKERS, "outbox-retry-");
+    }
+
+    private ThreadPoolTaskExecutor workerPool(int workers, String prefix) {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
-        executor.setCorePoolSize(RETRY_WORKERS);
-        executor.setMaxPoolSize(RETRY_WORKERS);
-        executor.setQueueCapacity(RETRY_WORKERS * 2);
-        executor.setThreadNamePrefix("outbox-retry-");
+        executor.setCorePoolSize(workers);
+        executor.setMaxPoolSize(workers);
+        executor.setQueueCapacity(workers * 2);
+        executor.setThreadNamePrefix(prefix);
         executor.setWaitForTasksToCompleteOnShutdown(true);
         executor.setAwaitTerminationSeconds(15);
-        executor.initialize();
         return executor;
     }
 }

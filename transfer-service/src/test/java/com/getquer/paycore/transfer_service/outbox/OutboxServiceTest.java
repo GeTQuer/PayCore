@@ -1,12 +1,12 @@
 package com.getquer.paycore.transfer_service.outbox;
 
-import com.getquer.paycore.transfer_service.enums.Currency;
-import com.getquer.paycore.transfer_service.dto.PaymentCommandMessage;
+import com.getquer.paycore.contracts.Currency;
+import com.getquer.paycore.contracts.PaymentCommandMessage;
 import com.getquer.paycore.transfer_service.entity.OutboxEvent;
 import org.springframework.context.ApplicationEventPublisher;
 import java.util.Optional;
 import com.getquer.paycore.transfer_service.dto.request.TransferCommand;
-import com.getquer.paycore.transfer_service.enums.OperationType;
+import com.getquer.paycore.contracts.OperationType;
 import com.getquer.paycore.transfer_service.exception.OutboxRegistrationException;
 import com.getquer.paycore.transfer_service.repository.OutboxEventRepository;
 import org.junit.jupiter.api.Test;

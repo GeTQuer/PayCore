@@ -1,8 +1,8 @@
 package com.getquer.paycore.payment_service.operation.dto;
 
-import com.getquer.paycore.payment_service.common.enums.Currency;
+import com.getquer.paycore.contracts.Currency;
 import com.getquer.paycore.payment_service.operation.entity.PaymentOperation;
-import com.getquer.paycore.payment_service.operation.enums.OperationType;
+import com.getquer.paycore.contracts.OperationType;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;

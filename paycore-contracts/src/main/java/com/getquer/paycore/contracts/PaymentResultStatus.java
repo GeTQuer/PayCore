@@ -1,4 +1,4 @@
-package com.getquer.paycore.notification_service;
+package com.getquer.paycore.contracts;
 
 public enum PaymentResultStatus {
     SUCCESS,

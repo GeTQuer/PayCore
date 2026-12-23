@@ -1,12 +1,11 @@
-package com.getquer.paycore.notification_service.notification.consumer;
+package com.getquer.paycore.contracts;
 
-import com.getquer.paycore.notification_service.OperationType;
-import com.getquer.paycore.notification_service.PaymentResultStatus;
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 import java.math.BigDecimal;
-import java.util.Currency;
 import java.util.UUID;
 
+@JsonInclude(JsonInclude.Include.NON_NULL)
 public record PaymentResult(
         UUID eventId,
         UUID operationId,
@@ -18,5 +17,4 @@ public record PaymentResult(
         BigDecimal amount,
         Currency currency,
         String errorCode
-
-){}
+) {}
