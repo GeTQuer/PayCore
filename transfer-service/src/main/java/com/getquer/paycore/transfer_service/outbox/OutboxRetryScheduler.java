@@ -23,7 +23,7 @@ public class OutboxRetryScheduler {
         this.retryExecutor = retryExecutor;
     }
 
-    @Scheduled(fixedDelay = 5_000, scheduler = "outboxTaskScheduler")
+    @Scheduled(fixedDelay = 10_000, scheduler = "outboxTaskScheduler")
     public void processRetries() {
         CompletableFuture<?>[] tasks = new CompletableFuture[OutboxSchedulerConfig.RETRY_WORKERS];
 

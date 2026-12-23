@@ -3,7 +3,9 @@ package com.getquer.paycore.transfer_service.service;
 import com.getquer.paycore.transfer_service.dto.request.TransferCommand;
 import com.getquer.paycore.transfer_service.dto.response.TransferResponse;
 import com.getquer.paycore.transfer_service.entity.Transfer;
+import com.getquer.paycore.contracts.OperationType;
 import com.getquer.paycore.transfer_service.exception.IdempotencyConflictException;
+import com.getquer.paycore.transfer_service.exception.SelfTransferException;
 import com.getquer.paycore.transfer_service.exception.InvalidAmountException;
 import com.getquer.paycore.transfer_service.exception.TransferNotFoundException;
 import com.getquer.paycore.transfer_service.outbox.OutboxService;
@@ -36,16 +38,23 @@ public class TransferService {
             throw new InvalidAmountException("Сумма операции должна быть больше нуля");
         }
 
+        if (command.operationType() == OperationType.TRANSFER && command.senderUuid() != null
+                && command.senderUuid().equals(command.recipientUuid())) {
+            throw new SelfTransferException();
+        }
+
         int inserted = transferRepository.insertIfAbsent(command, idempotencyKey);
         if (inserted == 0) {
-            Transfer existing = transferRepository.findByIdempotencyKey(idempotencyKey).orElseThrow();
+            Transfer existing = transferRepository.findByIdempotencyKey(idempotencyKey)
+                    .orElseThrow(() -> new IllegalStateException(
+                            "После конфликта не найдена операция по idempotencyKey=" + idempotencyKey));
             validateIdempotency(existing, command);
             return mapToDto(existing);
         }
 
-        TransferResponse response = mapToDto(transferRepository.
-                findById(command.operationId()).orElseThrow()
-        );
+        TransferResponse response = mapToDto(transferRepository.findById(command.operationId())
+                .orElseThrow(() -> new IllegalStateException(
+                        "После вставки не найдена операция operationId=" + command.operationId())));
         log.info("Операция operationId={} успешно зарегистрирована со статусом {}",
                 response.operationId(), response.status());
         outboxService.register(command);
@@ -69,7 +78,8 @@ public class TransferService {
                 && command.amount() != null
                 && existing.getAmount().compareTo(command.amount()) == 0;
 
-        if (!sameType || !sameSender || !sameRecipient || !sameAmount) {
+        boolean sameCurrency = existing.getCurrency() == null || existing.getCurrency() == command.currency();
+        if (!sameCurrency || !sameType || !sameSender || !sameRecipient || !sameAmount) {
             log.warn("Конфликт идемпотентности для operationId={}: параметры запроса не совпадают с сохранёнными",
                     existing.getOperationId());
             throw new IdempotencyConflictException(
@@ -85,6 +95,7 @@ public class TransferService {
                 transfer.getSenderUuid(),
                 transfer.getRecipientUuid(),
                 transfer.getAmount(),
+                transfer.getCurrency(),
                 transfer.getStatus(),
                 transfer.getErrorMessage(),
                 transfer.getCreatedAt(),

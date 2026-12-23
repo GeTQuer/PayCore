@@ -18,7 +18,7 @@ public interface InboxEventRepository {
 
     int markFailed(UUID eventId);
 
-    Optional<InboxEventStatus> shouldRetry(UUID eventId, String error);
+    Optional<InboxEventStatus> recordFailure(UUID eventId, String error, boolean permanent);
 
     List<InboxEvent> findToRetry();
 

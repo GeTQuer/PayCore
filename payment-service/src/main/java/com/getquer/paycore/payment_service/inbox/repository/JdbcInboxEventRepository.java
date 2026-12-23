@@ -52,18 +52,18 @@ public class JdbcInboxEventRepository implements InboxEventRepository {
     }
 
     @Override
-    public Optional<InboxEventStatus> shouldRetry(UUID eventId, String error){
+    public Optional<InboxEventStatus> recordFailure(UUID eventId, String error, boolean permanent){
         return DataAccessUtils.optionalResult(jdbcTemplate.query(
                 """
                     UPDATE inbox_events
                     SET status =
                             CASE
-                                WHEN attempt_count + 1 >= 5 THEN 'FAILED'
+                                WHEN ? OR attempt_count + 1 >= 5 THEN 'FAILED'
                                 ELSE 'PENDING'
                             END,
                         next_retry_at =
                             CASE
-                                WHEN attempt_count + 1 >= 5 THEN NULL
+                                WHEN ? OR attempt_count + 1 >= 5 THEN NULL
                                 ELSE  CURRENT_TIMESTAMP + INTERVAL '5 seconds'
                             END,
                         last_error = ?,
@@ -74,7 +74,7 @@ public class JdbcInboxEventRepository implements InboxEventRepository {
                     RETURNING status;
                     """,
                 (rs, rowNum) -> InboxEventStatus.valueOf(rs.getString("status")),
-                error, eventId)
+                permanent, permanent, error, eventId)
         );
 
     }

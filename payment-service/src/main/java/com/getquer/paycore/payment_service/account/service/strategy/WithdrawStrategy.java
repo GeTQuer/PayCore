@@ -1,9 +1,8 @@
 package com.getquer.paycore.payment_service.account.service.strategy;
 
 import com.getquer.paycore.payment_service.PaymentCommand;
-import com.getquer.paycore.payment_service.account.exceptions.BalanceUpdateRejectedException;
 import com.getquer.paycore.payment_service.account.repository.AccountRepository;
-import com.getquer.paycore.payment_service.operation.enums.OperationType;
+import com.getquer.paycore.contracts.OperationType;
 import com.getquer.paycore.payment_service.operation.exceptions.InvalidPaymentCommandException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -31,8 +30,6 @@ public class WithdrawStrategy implements PaymentStrategy {
     @Override
     public void execute(PaymentCommand command) {
         UUID uuid = command.senderUuid();
-        if (!jdbcAccountRepository.withdraw(uuid, command.amount())) {
-            throw new BalanceUpdateRejectedException(uuid);
-        }
+        BalanceUpdate.requireUpdated(uuid, jdbcAccountRepository.withdraw(uuid, command.amount()));
     }
 }

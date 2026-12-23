@@ -5,14 +5,14 @@ import com.getquer.paycore.payment_service.account.entity.Account;
 import com.getquer.paycore.payment_service.account.enums.AccountStatus;
 import com.getquer.paycore.payment_service.account.exceptions.AccountNotActiveException;
 import com.getquer.paycore.payment_service.account.exceptions.AccountNotFoundException;
-import com.getquer.paycore.payment_service.account.exceptions.BalanceUpdateRejectedException;
+import com.getquer.paycore.payment_service.account.exceptions.BalanceLimitExceededException;
 import com.getquer.paycore.payment_service.account.exceptions.CurrencyMismatchException;
 import com.getquer.paycore.payment_service.account.exceptions.InsufficientFundsException;
 import com.getquer.paycore.payment_service.account.exceptions.SelfTransferException;
-import com.getquer.paycore.payment_service.account.exceptions.TransferFailedException;
+import com.getquer.paycore.payment_service.account.enums.BalanceUpdateResult;
 import com.getquer.paycore.payment_service.account.repository.JdbcAccountRepository;
-import com.getquer.paycore.payment_service.common.enums.Currency;
-import com.getquer.paycore.payment_service.operation.enums.OperationType;
+import com.getquer.paycore.contracts.Currency;
+import com.getquer.paycore.contracts.OperationType;
 import com.getquer.paycore.payment_service.operation.exceptions.InvalidPaymentCommandException;
 import org.junit.jupiter.api.Test;
 
@@ -53,9 +53,9 @@ class PaymentStrategiesTest {
         assertThatThrownBy(() -> deposit.validate(command(OperationType.DEPOSIT, null, null)))
                 .isInstanceOf(InvalidPaymentCommandException.class);
         verifyNoInteractions(accounts);
-        when(accounts.deposit(recipient, amount)).thenReturn(true, false);
+        when(accounts.deposit(recipient, amount)).thenReturn(BalanceUpdateResult.UPDATED, BalanceUpdateResult.BALANCE_LIMIT_EXCEEDED);
         deposit.execute(command);
-        assertThatThrownBy(() -> deposit.execute(command)).isInstanceOf(BalanceUpdateRejectedException.class);
+        assertThatThrownBy(() -> deposit.execute(command)).isInstanceOf(BalanceLimitExceededException.class);
     }
 
     @Test
@@ -70,9 +70,9 @@ class PaymentStrategiesTest {
         assertThatThrownBy(() -> withdraw.validate(command(OperationType.WITHDRAW, null, null)))
                 .isInstanceOf(InvalidPaymentCommandException.class);
         verifyNoInteractions(accounts);
-        when(accounts.withdraw(sender, amount)).thenReturn(true, false);
+        when(accounts.withdraw(sender, amount)).thenReturn(BalanceUpdateResult.UPDATED, BalanceUpdateResult.INSUFFICIENT_FUNDS);
         withdraw.execute(command);
-        assertThatThrownBy(() -> withdraw.execute(command)).isInstanceOf(BalanceUpdateRejectedException.class);
+        assertThatThrownBy(() -> withdraw.execute(command)).isInstanceOf(InsufficientFundsException.class);
     }
 
     @Test
@@ -89,8 +89,8 @@ class PaymentStrategiesTest {
     @Test
     void transfersByUuidWithRecipientFirstInLockOrder() {
         when(accounts.findAccountsForUpdate(sender, recipient)).thenReturn(List.of(active(recipient), active(sender)));
-        when(accounts.withdraw(sender, amount)).thenReturn(true);
-        when(accounts.deposit(recipient, amount)).thenReturn(true);
+        when(accounts.withdraw(sender, amount)).thenReturn(BalanceUpdateResult.UPDATED);
+        when(accounts.deposit(recipient, amount)).thenReturn(BalanceUpdateResult.UPDATED);
 
         transfer.execute(transferCommand);
 
@@ -119,11 +119,12 @@ class PaymentStrategiesTest {
     @Test
     void rejectsTransferIfEitherUpdateFails() {
         when(accounts.findAccountsForUpdate(sender, recipient)).thenReturn(List.of(active(sender), active(recipient)));
-        when(accounts.withdraw(sender, amount)).thenReturn(false, true);
+        when(accounts.withdraw(sender, amount)).thenReturn(BalanceUpdateResult.NOT_ACTIVE, BalanceUpdateResult.UPDATED);
+        when(accounts.deposit(recipient, amount)).thenReturn(BalanceUpdateResult.NOT_FOUND);
 
-        assertThatThrownBy(() -> transfer.execute(transferCommand)).isInstanceOf(TransferFailedException.class);
+        assertThatThrownBy(() -> transfer.execute(transferCommand)).isInstanceOf(AccountNotActiveException.class);
         verify(accounts, never()).deposit(any(), any());
-        assertThatThrownBy(() -> transfer.execute(transferCommand)).isInstanceOf(TransferFailedException.class);
+        assertThatThrownBy(() -> transfer.execute(transferCommand)).isInstanceOf(AccountNotFoundException.class);
         verify(accounts).deposit(recipient, amount);
     }
 

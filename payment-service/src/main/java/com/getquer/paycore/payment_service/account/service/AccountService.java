@@ -1,5 +1,6 @@
 package com.getquer.paycore.payment_service.account.service;
 
+import com.getquer.paycore.payment_service.account.exceptions.CurrencyMismatchException;
 import com.getquer.paycore.payment_service.PaymentCommand;
 import com.getquer.paycore.payment_service.account.dto.AccountResponse;
 import com.getquer.paycore.payment_service.account.dto.CreateAccountRequest;
@@ -10,9 +11,9 @@ import com.getquer.paycore.payment_service.account.exceptions.AccountNotFoundExc
 import com.getquer.paycore.payment_service.account.exceptions.InvalidAmountException;
 import com.getquer.paycore.payment_service.account.repository.AccountRepository;
 import com.getquer.paycore.payment_service.account.service.strategy.PaymentStrategy;
-import com.getquer.paycore.payment_service.common.enums.Currency;
+import com.getquer.paycore.contracts.Currency;
 import com.getquer.paycore.payment_service.operation.entity.PaymentOperation;
-import com.getquer.paycore.payment_service.operation.enums.OperationType;
+import com.getquer.paycore.contracts.OperationType;
 import com.getquer.paycore.payment_service.operation.exceptions.IdempotencyConflictException;
 import com.getquer.paycore.payment_service.operation.exceptions.InvalidPaymentCommandException;
 import com.getquer.paycore.payment_service.operation.exceptions.OperationNotFoundException;
@@ -132,6 +133,7 @@ public class AccountService {
 
     private PaymentOperation validateIdempotency(PaymentCommand command, PaymentOperation existing) {
         if (command.type() != existing.getOperationType()
+                || (command.currency() != null && command.currency() != existing.getCurrency())
                 || !Objects.equals(command.senderUuid(), existing.getSenderUuid())
                 || !Objects.equals(command.recipientUuid(), existing.getRecipientUuid())
                 || command.amount().compareTo(existing.getAmount()) != 0) {
@@ -145,9 +147,12 @@ public class AccountService {
     private Currency resolveCurrency(PaymentCommand command) {
         UUID accountId = command.senderUuid() != null ? command.senderUuid() : command.recipientUuid();
         Currency currency = requireAccount(accountId).getCurrency();
-        // Check the other participant before the INSERT checks its foreign key.
-        if (command.type() == OperationType.TRANSFER) {
-            requireAccount(command.recipientUuid());
+        if (command.currency() != null && command.currency() != currency) {
+            throw new CurrencyMismatchException();
+        }
+        if (command.type() == OperationType.TRANSFER
+                && requireAccount(command.recipientUuid()).getCurrency() != currency) {
+            throw new CurrencyMismatchException();
         }
         return currency;
     }

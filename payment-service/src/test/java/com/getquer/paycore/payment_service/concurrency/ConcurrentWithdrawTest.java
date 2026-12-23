@@ -3,11 +3,11 @@ package com.getquer.paycore.payment_service.concurrency;
 import com.getquer.paycore.payment_service.PaymentCommand;
 import com.getquer.paycore.payment_service.TestcontainersConfiguration;
 import com.getquer.paycore.payment_service.account.entity.Account;
-import com.getquer.paycore.payment_service.account.exceptions.BalanceUpdateRejectedException;
+import com.getquer.paycore.payment_service.account.exceptions.InsufficientFundsException;
 import com.getquer.paycore.payment_service.account.repository.JdbcAccountRepository;
 import com.getquer.paycore.payment_service.account.service.AccountService;
 import com.getquer.paycore.payment_service.operation.entity.PaymentOperation;
-import com.getquer.paycore.payment_service.operation.enums.OperationType;
+import com.getquer.paycore.contracts.OperationType;
 import com.getquer.paycore.payment_service.operation.repository.JdbcPaymentOperationRepository;
 import com.getquer.paycore.payment_service.testing.AccountFixtures;
 import org.junit.jupiter.api.BeforeEach;
@@ -142,7 +142,7 @@ public class ConcurrentWithdrawTest {
 
         assertThat(errorsByType)
                 .containsExactlyEntriesOf(
-                        Map.of(BalanceUpdateRejectedException.class, 50L)
+                        Map.of(InsufficientFundsException.class, 50L)
                 );
     }
 }

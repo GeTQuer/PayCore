@@ -26,3 +26,9 @@ databaseChangeLog:
   - include:
       file: 009-add-outbox-locked-until.sql
       relativeToChangelogFile: true
+  - include:
+      file: 010-outbox-result-details.sql
+      relativeToChangelogFile: true
+  - include:
+      file: 011-outbox-oldest-first.sql
+      relativeToChangelogFile: true

@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
 public class OutboxScheduler {
     private final OutboxPublisher outboxPublisher;
 
-    @Scheduled(fixedDelay = 5_000)
+    @Scheduled(fixedDelayString = "${payment.outbox.delay-ms:10}")
     public void processOutbox() {
         outboxPublisher.publish();
     }

@@ -1,8 +1,8 @@
 package com.getquer.paycore.transfer_service.consumer;
 
+import com.getquer.paycore.contracts.PaymentResult;
 import com.getquer.paycore.transfer_service.exception.TransferNotFoundException;
 import com.getquer.paycore.transfer_service.repository.TransferRepository;
-import com.getquer.paycore.transfer_service.status.PaymentResultStatus;
 import com.getquer.paycore.transfer_service.status.TransferStatus;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -12,8 +12,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
-
-import java.util.UUID;
 
 @Component
 @Slf4j
@@ -58,20 +56,13 @@ public class PaymentResultListener {
         }
 
         int updated = transferRepository.markDone(
-                result.status().toTransferStatus().name(),
+                TransferStatus.from(result.status()).name(),
                 result.operationId(),
-                result.lastError()
+                result.errorCode() != null ? result.errorCode() : result.lastError()
         );
         log.info("Операция operationId={} завершена со статусом = {} (updated={})",
                 result.operationId(), result.status(), updated);
 
     }
-    public record PaymentResult(
-            UUID eventId,
-            UUID operationId,
-            PaymentResultStatus status,
-            String lastError
-
-    ){}
 }
 

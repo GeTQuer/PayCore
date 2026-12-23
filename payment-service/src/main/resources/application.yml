@@ -6,7 +6,7 @@ spring:
     name: payment-service
 
   config:
-    import: "file:../.env[.properties]"
+    import: "optional:file:../.env[.properties]"
 
   datasource:
     url: jdbc:postgresql://localhost:5432/${PAYMENT_DB_NAME}

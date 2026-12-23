@@ -1,0 +1,3 @@
+{"run":"635b6adb","rate":100,"seconds":25,"requests":2501,"errors":0,"dropped":0,"api":{"avg":9.478218492203094,"med":6.675581,"p(95)":15.70682,"p(99)":67.56436,"max":290.448308}}
+{"received": 2501, "success": 2501, "p50": 2517.537, "p95": 3683.074, "p99": 3702.911, "max": 3757.496, "window": 28.545931, "tail": 3.710372}
+OK operations=41485 accounts=32 RUB=320000.00 notifications=82938

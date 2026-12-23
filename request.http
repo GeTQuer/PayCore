@@ -5,9 +5,9 @@ Content-Type: application/json
 Idempotency-Key: {{$uuid}}
 
 {
-  "operationType": "TRANSFER",
   "senderUuid": "11111111-1111-4111-8111-111111111111",
   "recipientUuid": "22222222-2222-4222-8222-222222222222",
+  "currency": "RUB",
   "amount": 1000.00
 }
 
@@ -22,6 +22,7 @@ Content-Type: application/json
 
 {
   "recipientUuid": "11111111-1111-4111-8111-111111111111",
+  "currency": "RUB",
   "amount": 500.00
 }
 
@@ -31,5 +32,6 @@ Content-Type: application/json
 
 {
   "senderUuid": "22222222-2222-4222-8222-222222222222",
+  "currency": "RUB",
   "amount": 200.00
 }

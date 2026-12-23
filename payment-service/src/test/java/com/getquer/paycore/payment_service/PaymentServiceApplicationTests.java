@@ -1,7 +1,7 @@
 package com.getquer.paycore.payment_service;
 
 import com.getquer.paycore.payment_service.account.enums.AccountStatus;
-import com.getquer.paycore.payment_service.common.enums.Currency;
+import com.getquer.paycore.contracts.Currency;
 import com.getquer.paycore.payment_service.testing.AccountFixtures;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -115,7 +115,7 @@ class PaymentServiceApplicationTests {
                 {"operationId": "%s", "senderUuid": "%s", "recipientUuid": "%s", "amount": 1}
                 """.formatted(operationId, sender.getUuid(), recipient.getUuid()))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("TRANSFER_FAILED"));
+                .andExpect(jsonPath("$.code").value("BALANCE_LIMIT_EXCEEDED"));
         mvc.perform(get("/api/v1/operations/{operationId}", operationId))
                 .andExpect(status().isNotFound());
         assertBalance(sender.getUuid(), 1000);

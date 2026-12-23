@@ -1,6 +1,7 @@
 package com.getquer.paycore.transfer_service.entity;
 
-import com.getquer.paycore.transfer_service.enums.OperationType;
+import com.getquer.paycore.contracts.Currency;
+import com.getquer.paycore.contracts.OperationType;
 import com.getquer.paycore.transfer_service.status.TransferStatus;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
@@ -43,6 +44,10 @@ public class Transfer {
 
     @Column(name = "amount", nullable = false, precision = 19, scale = 2)
     private BigDecimal amount;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "currency", length = 3)
+    private Currency currency;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false)

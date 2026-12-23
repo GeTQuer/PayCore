@@ -1,5 +1,11 @@
 name: paycore
 
+x-app-env: &app-env
+  PAYCORE_DB_USERNAME: ${PAYCORE_DB_USERNAME:-paycore}
+  PAYCORE_DB_PASSWORD: ${PAYCORE_DB_PASSWORD:?Set PAYCORE_DB_PASSWORD}
+  SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+  JAVA_TOOL_OPTIONS: -Xmx512m
+
 services:
 
   postgres:
@@ -17,13 +23,35 @@ services:
 
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
 
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER}"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$${POSTGRES_USER}\" -d postgres"]
       interval: 5s
       timeout: 5s
       retries: 10
+
+  db-init:
+    image: postgres:17
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGUSER: ${PAYCORE_DB_USERNAME:-paycore}
+      PGPASSWORD: ${PAYCORE_DB_PASSWORD:?Set PAYCORE_DB_PASSWORD}
+      PAYMENT_DB_NAME: ${PAYMENT_DB_NAME:-account_db}
+      TRANSFER_DB_NAME: ${TRANSFER_DB_NAME:-transfer_db}
+      NOTIFICATION_DB_NAME: ${NOTIFICATION_DB_NAME:-notification_db}
+      DB_START_DELAY_SECONDS: ${DB_START_DELAY_SECONDS:-10}
+    volumes:
+      - ./docker/postgres/init.sql:/init.sql:ro
+    command:
+      - sh
+      - -ec
+      - |
+        psql -d postgres -v ON_ERROR_STOP=1 -f /init.sql
+        echo "Databases ready, waiting $${DB_START_DELAY_SECONDS}s"
+        sleep "$${DB_START_DELAY_SECONDS}"
 
   redis:
     image: redis:7-alpine
@@ -70,6 +98,61 @@ services:
 
     volumes:
       - kafka_data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD", "/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "kafka:29092", "--list"]
+      interval: 30s
+      start_period: 60s
+      start_interval: 5s
+      timeout: 15s
+      retries: 5
+
+  transfer-service:
+    build:
+      context: .
+      args:
+        SERVICE: transfer-service
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+      kafka:
+        condition: service_healthy
+    environment:
+      <<: *app-env
+      SERVER_PORT: 8081
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${TRANSFER_DB_NAME:-transfer_db}
+    ports:
+      - "127.0.0.1:8081:8081"
+
+  payment-service:
+    build:
+      context: .
+      args:
+        SERVICE: payment-service
+    depends_on:
+      transfer-service:
+        condition: service_healthy
+    environment:
+      <<: *app-env
+      SERVER_PORT: 8080
+      PAYMENT_OUTBOX_DELAY_MS: ${PAYMENT_OUTBOX_DELAY_MS:-10}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${PAYMENT_DB_NAME:-account_db}
+    ports:
+      - "127.0.0.1:8080:8080"
+
+  notification-service:
+    build:
+      context: .
+      args:
+        SERVICE: notification-service
+    depends_on:
+      transfer-service:
+        condition: service_healthy
+    environment:
+      <<: *app-env
+      SERVER_PORT: 8082
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${NOTIFICATION_DB_NAME:-notification_db}
+    ports:
+      - "127.0.0.1:8082:8082"
 
   kafka-ui:
     image: ghcr.io/kafbat/kafka-ui:latest

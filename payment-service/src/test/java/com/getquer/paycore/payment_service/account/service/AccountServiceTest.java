@@ -6,12 +6,13 @@ import com.getquer.paycore.payment_service.account.entity.Account;
 import com.getquer.paycore.payment_service.account.enums.AccountStatus;
 import com.getquer.paycore.payment_service.account.enums.AccountUpdateResult;
 import com.getquer.paycore.payment_service.account.exceptions.AccountNotFoundException;
+import com.getquer.paycore.payment_service.account.exceptions.CurrencyMismatchException;
 import com.getquer.paycore.payment_service.account.exceptions.InvalidAmountException;
 import com.getquer.paycore.payment_service.account.repository.JdbcAccountRepository;
 import com.getquer.paycore.payment_service.account.service.strategy.PaymentStrategy;
-import com.getquer.paycore.payment_service.common.enums.Currency;
+import com.getquer.paycore.contracts.Currency;
 import com.getquer.paycore.payment_service.operation.entity.PaymentOperation;
-import com.getquer.paycore.payment_service.operation.enums.OperationType;
+import com.getquer.paycore.contracts.OperationType;
 import com.getquer.paycore.payment_service.operation.exceptions.IdempotencyConflictException;
 import com.getquer.paycore.payment_service.operation.exceptions.InvalidPaymentCommandException;
 import com.getquer.paycore.payment_service.operation.exceptions.OperationNotFoundException;
@@ -207,6 +208,28 @@ class AccountServiceTest {
         assertThat(service.updateStatus(sender, AccountStatus.BLOCKED)).isEqualTo(AccountUpdateResult.UNCHANGED);
         assertThatThrownBy(() -> service.updateStatus(sender, AccountStatus.BLOCKED))
                 .isInstanceOf(AccountNotFoundException.class);
+    }
+
+    @Test
+    void rejectsRubToUsdTransferBeforeRegistration() {
+        var command = new PaymentCommand(operationId, OperationType.TRANSFER, sender, recipient, BigDecimal.TEN, Currency.RUB);
+        when(accounts.findAccountByUUID(sender)).thenReturn(Optional.of(account(sender)));
+        when(accounts.findAccountByUUID(recipient)).thenReturn(Optional.of(
+                new Account(recipient, UUID.randomUUID(), BigDecimal.ZERO, Currency.USD, AccountStatus.ACTIVE, now, now)));
+
+        assertThatThrownBy(() -> service.execute(command)).isInstanceOf(CurrencyMismatchException.class);
+        verify(operations, never()).registerOperation(any());
+        verify(strategies.get(OperationType.TRANSFER), never()).execute(any());
+    }
+
+    @Test
+    void rejectsWrongCurrencyBeforeRegisteringOrCrediting() {
+        var command = new PaymentCommand(operationId, OperationType.DEPOSIT, null, recipient, BigDecimal.TEN, Currency.USD);
+        when(accounts.findAccountByUUID(recipient)).thenReturn(Optional.of(account(recipient)));
+
+        assertThatThrownBy(() -> service.execute(command)).isInstanceOf(CurrencyMismatchException.class);
+        verify(operations, never()).registerOperation(any());
+        verify(strategies.get(OperationType.DEPOSIT), never()).execute(any());
     }
 
     private PaymentCommand command(OperationType type, BigDecimal amount) {

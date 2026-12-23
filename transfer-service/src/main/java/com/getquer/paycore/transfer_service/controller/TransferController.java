@@ -5,7 +5,7 @@ import com.getquer.paycore.transfer_service.dto.request.TransferCommand;
 import com.getquer.paycore.transfer_service.dto.request.TransferRequest;
 import com.getquer.paycore.transfer_service.dto.request.WithdrawRequest;
 import com.getquer.paycore.transfer_service.dto.response.TransferResponse;
-import com.getquer.paycore.transfer_service.enums.OperationType;
+import com.getquer.paycore.contracts.OperationType;
 import com.getquer.paycore.transfer_service.service.TransferService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -49,7 +49,8 @@ public class TransferController {
                 OperationType.DEPOSIT,
                 null,
                 request.recipientUuid(),
-                request.amount()
+                request.amount(),
+                request.currency()
         );
         return ResponseEntity.accepted().body(transferService.execute(command, idempotencyKey));
     }
@@ -69,13 +70,14 @@ public class TransferController {
                 OperationType.WITHDRAW,
                 request.senderUuid(),
                 null,
-                request.amount()
+                request.amount(),
+                request.currency()
         );
         return ResponseEntity.accepted().body(transferService.execute(command, idempotencyKey));
     }
 
     @Operation(summary = "Отправить команду перевода",
-            description = "Укажите operationType = TRANSFER и UUID двух разных счетов. Результат ищите в Payment Service по operationId.")
+            description = "Валюта команды должна совпадать с валютой обоих счетов. HTTP 202 подтверждает приём. При несовпадении валют итоговый статус — FAILED, код — CURRENCY_MISMATCH.")
     @ApiResponse(responseCode = "202", description = "Команда принята или найдена ранее", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "400", description = "Некорректный запрос", content = @Content)
     @ApiResponse(responseCode = "409", description = "Ключ идемпотентности уже использован с другими данными", content = @Content)
@@ -89,7 +91,8 @@ public class TransferController {
                 OperationType.TRANSFER,
                 request.senderUuid(),
                 request.recipientUuid(),
-                request.amount()
+                request.amount(),
+                request.currency()
         );
         return ResponseEntity.accepted().body(transferService.execute(command, idempotencyKey));
     }

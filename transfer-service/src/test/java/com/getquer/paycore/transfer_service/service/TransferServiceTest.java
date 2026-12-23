@@ -1,9 +1,10 @@
 package com.getquer.paycore.transfer_service.service;
 
+import com.getquer.paycore.contracts.Currency;
 import com.getquer.paycore.transfer_service.dto.request.TransferCommand;
 import com.getquer.paycore.transfer_service.dto.response.TransferResponse;
 import com.getquer.paycore.transfer_service.entity.Transfer;
-import com.getquer.paycore.transfer_service.enums.OperationType;
+import com.getquer.paycore.contracts.OperationType;
 import com.getquer.paycore.transfer_service.exception.IdempotencyConflictException;
 import com.getquer.paycore.transfer_service.exception.InvalidAmountException;
 import com.getquer.paycore.transfer_service.exception.TransferNotFoundException;
@@ -37,17 +38,31 @@ class TransferServiceTest {
     private TransferService transferService;
 
     @Test
+    void reportsMissingTransferAfterConflictOrInsert() {
+        UUID key = UUID.randomUUID();
+        var command = new TransferCommand(UUID.randomUUID(), OperationType.DEPOSIT, null,
+                UUID.randomUUID(), BigDecimal.TEN, Currency.RUB);
+        when(transferRepository.insertIfAbsent(command, key)).thenReturn(0, 1);
+
+        var conflict = assertThrows(IllegalStateException.class, () -> transferService.execute(command, key));
+        assertTrue(conflict.getMessage().contains(key.toString()));
+        var missing = assertThrows(IllegalStateException.class, () -> transferService.execute(command, key));
+        assertTrue(missing.getMessage().contains(command.operationId().toString()));
+        verifyNoInteractions(outboxService);
+    }
+
+    @Test
     void executeThrowsInvalidAmountWhenAmountIsNullOrNonPositive() {
         UUID opId = UUID.randomUUID();
         UUID sender = UUID.randomUUID();
         UUID recipient = UUID.randomUUID();
 
         assertThrows(InvalidAmountException.class, () ->
-                transferService.execute(new TransferCommand(opId, OperationType.TRANSFER, sender, recipient, null), UUID.randomUUID()));
+                transferService.execute(new TransferCommand(opId, OperationType.TRANSFER, sender, recipient, null, Currency.RUB), UUID.randomUUID()));
         assertThrows(InvalidAmountException.class, () ->
-                transferService.execute(new TransferCommand(opId, OperationType.TRANSFER, sender, recipient, BigDecimal.ZERO), UUID.randomUUID()));
+                transferService.execute(new TransferCommand(opId, OperationType.TRANSFER, sender, recipient, BigDecimal.ZERO, Currency.RUB), UUID.randomUUID()));
         assertThrows(InvalidAmountException.class, () ->
-                transferService.execute(new TransferCommand(opId, OperationType.TRANSFER, sender, recipient, new BigDecimal("-1.00")), UUID.randomUUID()));
+                transferService.execute(new TransferCommand(opId, OperationType.TRANSFER, sender, recipient, new BigDecimal("-1.00"), Currency.RUB), UUID.randomUUID()));
 
         verifyNoInteractions(transferRepository, outboxService);
     }
@@ -59,7 +74,7 @@ class TransferServiceTest {
         UUID recipient = UUID.randomUUID();
         BigDecimal amount = new BigDecimal("150.50");
         UUID key = UUID.randomUUID();
-        TransferCommand command = new TransferCommand(opId, OperationType.TRANSFER, sender, recipient, amount);
+        TransferCommand command = new TransferCommand(opId, OperationType.TRANSFER, sender, recipient, amount, Currency.RUB);
 
         Transfer saved = Transfer.builder()
                 .operationId(opId)
@@ -67,6 +82,7 @@ class TransferServiceTest {
                 .senderUuid(sender)
                 .recipientUuid(recipient)
                 .amount(amount)
+                .currency(Currency.RUB)
                 .status(TransferStatus.CREATED)
                 .createdAt(Instant.now())
                 .updatedAt(Instant.now())
@@ -90,7 +106,7 @@ class TransferServiceTest {
         UUID opId = UUID.randomUUID();
         UUID recipient = UUID.randomUUID();
         UUID key = UUID.randomUUID();
-        TransferCommand command = new TransferCommand(opId, OperationType.DEPOSIT, null, recipient, new BigDecimal("100.0"));
+        TransferCommand command = new TransferCommand(opId, OperationType.DEPOSIT, null, recipient, new BigDecimal("100.0"), Currency.RUB);
 
         Transfer existing = Transfer.builder()
                 .operationId(opId)
@@ -98,6 +114,7 @@ class TransferServiceTest {
                 .senderUuid(null)
                 .recipientUuid(recipient)
                 .amount(new BigDecimal("100.00"))
+                .currency(Currency.RUB)
                 .status(TransferStatus.IN_PROGRESS)
                 .build();
 
@@ -116,7 +133,7 @@ class TransferServiceTest {
         UUID opId = UUID.randomUUID();
         UUID recipient = UUID.randomUUID();
         UUID key = UUID.randomUUID();
-        TransferCommand command = new TransferCommand(opId, OperationType.DEPOSIT, null, recipient, new BigDecimal("200.00"));
+        TransferCommand command = new TransferCommand(opId, OperationType.DEPOSIT, null, recipient, new BigDecimal("200.00"), Currency.RUB);
 
         Transfer existing = Transfer.builder()
                 .operationId(opId)
@@ -124,6 +141,7 @@ class TransferServiceTest {
                 .senderUuid(null)
                 .recipientUuid(recipient)
                 .amount(new BigDecimal("100.00"))
+                .currency(Currency.RUB)
                 .status(TransferStatus.CREATED)
                 .build();
 
@@ -134,10 +152,24 @@ class TransferServiceTest {
     }
 
     @Test
+    void rejectsChangedCurrencyForSameKey() {
+        UUID key = UUID.randomUUID();
+        UUID recipient = UUID.randomUUID();
+        TransferCommand retry = new TransferCommand(UUID.randomUUID(), OperationType.DEPOSIT,
+                null, recipient, BigDecimal.TEN, Currency.USD);
+        Transfer existing = Transfer.builder().operationId(UUID.randomUUID()).operationType(OperationType.DEPOSIT)
+                .recipientUuid(recipient).amount(BigDecimal.TEN).currency(Currency.RUB).build();
+        when(transferRepository.findByIdempotencyKey(key)).thenReturn(Optional.of(existing));
+
+        assertThrows(IdempotencyConflictException.class, () -> transferService.execute(retry, key));
+        verifyNoInteractions(outboxService);
+    }
+
+    @Test
     void executeHandlesRaceConditionWhenInsertIfAbsentReturnsZero() {
         UUID opId = UUID.randomUUID();
         UUID sender = UUID.randomUUID();
-        TransferCommand command = new TransferCommand(UUID.randomUUID(), OperationType.WITHDRAW, sender, null, new BigDecimal("50.00"));
+        TransferCommand command = new TransferCommand(UUID.randomUUID(), OperationType.WITHDRAW, sender, null, new BigDecimal("50.00"), Currency.RUB);
 
         Transfer existing = Transfer.builder()
                 .operationId(opId)
@@ -145,6 +177,7 @@ class TransferServiceTest {
                 .senderUuid(sender)
                 .recipientUuid(null)
                 .amount(new BigDecimal("50.00"))
+                .currency(Currency.RUB)
                 .status(TransferStatus.CREATED)
                 .build();
 

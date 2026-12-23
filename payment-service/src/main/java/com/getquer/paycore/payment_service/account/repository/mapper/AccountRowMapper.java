@@ -2,7 +2,7 @@ package com.getquer.paycore.payment_service.account.repository.mapper;
 
 import com.getquer.paycore.payment_service.account.entity.Account;
 import com.getquer.paycore.payment_service.account.enums.AccountStatus;
-import com.getquer.paycore.payment_service.common.enums.Currency;
+import com.getquer.paycore.contracts.Currency;
 import org.springframework.jdbc.core.RowMapper;
 
 import java.sql.ResultSet;

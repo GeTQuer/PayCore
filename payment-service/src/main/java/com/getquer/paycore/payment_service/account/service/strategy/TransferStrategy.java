@@ -8,9 +8,8 @@ import com.getquer.paycore.payment_service.account.exceptions.AccountNotFoundExc
 import com.getquer.paycore.payment_service.account.exceptions.CurrencyMismatchException;
 import com.getquer.paycore.payment_service.account.exceptions.InsufficientFundsException;
 import com.getquer.paycore.payment_service.account.exceptions.SelfTransferException;
-import com.getquer.paycore.payment_service.account.exceptions.TransferFailedException;
 import com.getquer.paycore.payment_service.account.repository.AccountRepository;
-import com.getquer.paycore.payment_service.operation.enums.OperationType;
+import com.getquer.paycore.contracts.OperationType;
 import com.getquer.paycore.payment_service.operation.exceptions.InvalidPaymentCommandException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -53,10 +52,8 @@ public class TransferStrategy implements PaymentStrategy {
         if (sender.getBalance().compareTo(command.amount()) < 0) {
             throw new InsufficientFundsException(sender.getUuid());
         }
-        if (!jdbcAccountRepository.withdraw(sender.getUuid(), command.amount())
-                || !jdbcAccountRepository.deposit(recipient.getUuid(), command.amount())) {
-            throw new TransferFailedException();
-        }
+        BalanceUpdate.requireUpdated(sender.getUuid(), jdbcAccountRepository.withdraw(sender.getUuid(), command.amount()));
+        BalanceUpdate.requireUpdated(recipient.getUuid(), jdbcAccountRepository.deposit(recipient.getUuid(), command.amount()));
     }
 
     private Account findAccount(List<Account> accounts, UUID uuid) {

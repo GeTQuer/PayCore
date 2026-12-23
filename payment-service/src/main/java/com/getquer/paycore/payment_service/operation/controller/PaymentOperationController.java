@@ -6,7 +6,7 @@ import com.getquer.paycore.payment_service.operation.dto.DepositRequest;
 import com.getquer.paycore.payment_service.operation.dto.PaymentOperationResponse;
 import com.getquer.paycore.payment_service.operation.dto.TransferRequest;
 import com.getquer.paycore.payment_service.operation.dto.WithdrawRequest;
-import com.getquer.paycore.payment_service.operation.enums.OperationType;
+import com.getquer.paycore.contracts.OperationType;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;

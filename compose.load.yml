@@ -1,0 +1,72 @@
+name: paycore-load
+
+services:
+  postgres:
+    container_name: !reset null
+    ports: !reset []
+    restart: "no"
+  kafka:
+    container_name: !reset null
+    ports: !reset []
+    restart: "no"
+  redis:
+    container_name: !reset null
+    ports: !reset []
+    profiles: [extras]
+  kafka-ui:
+    container_name: !reset null
+    ports: !override ["127.0.0.1:8091:8080"]
+    restart: "no"
+    environment:
+      KAFKA_CLUSTERS_0_READONLY: "true"
+      JAVA_TOOL_OPTIONS: -Xmx256m
+  transfer-service:
+    ports: !reset []
+    environment: &metrics
+      MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health,metrics
+      LOGGING_LEVEL_ROOT: WARN
+  payment-service:
+    ports: !reset []
+    environment: *metrics
+  notification-service:
+    ports: !reset []
+    environment: *metrics
+  monitor:
+    build: ./load-tests/monitor
+    volumes:
+      - ./load-tests:/scripts:ro
+    environment:
+      PGHOST: postgres
+      PGUSER: ${PAYCORE_DB_USERNAME:-paycore}
+      PGPASSWORD: ${PAYCORE_DB_PASSWORD:?Set PAYCORE_DB_PASSWORD}
+      TRANSFER_DB: ${TRANSFER_DB_NAME:-transfer_db}
+      PAYMENT_DB: ${PAYMENT_DB_NAME:-account_db}
+      NOTIFICATION_DB: ${NOTIFICATION_DB_NAME:-notification_db}
+  kafka-exporter:
+    image: danielqsj/kafka-exporter:v1.9.0
+    command: ["--kafka.server=kafka:29092"]
+    depends_on:
+      kafka:
+        condition: service_healthy
+  prometheus:
+    image: prom/prometheus@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+    volumes:
+      - ./load-tests/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports: ["127.0.0.1:9090:9090"]
+  grafana:
+    image: grafana/grafana@sha256:0dcf4655bb133fe9f477dadc16c89b28d3da234b4598221ea693c391ac0d68b2
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    ports: ["127.0.0.1:3000:3000"]
+    volumes:
+      - ./load-tests/provisioning:/etc/grafana/provisioning:ro
+      - ./load-tests/dashboards:/var/lib/paycore:ro
+  k6:
+    image: grafana/k6@sha256:3d8e5c7f1d53ec59408c2ffbd9943602a0985ffcbd4a2430ec00f3ffca89796e
+    profiles: [test]
+    volumes:
+      - ./load-tests:/scripts:ro
+    command: ["run", "/scripts/smoke.js"]

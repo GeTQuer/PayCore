@@ -2,10 +2,10 @@ package com.getquer.paycore.payment_service.inbox.processor;
 
 import com.getquer.paycore.payment_service.PaymentCommand;
 import com.getquer.paycore.payment_service.account.service.AccountService;
-import com.getquer.paycore.payment_service.inbox.PaymentCommandMessage;
+import com.getquer.paycore.contracts.PaymentCommandMessage;
 import com.getquer.paycore.payment_service.inbox.repository.InboxEventRepository;
 import com.getquer.paycore.payment_service.outbox.OutboxService;
-import com.getquer.paycore.payment_service.outbox.PaymentResultStatus;
+import com.getquer.paycore.contracts.PaymentResultStatus;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -37,7 +37,8 @@ public class InboxExecutionService {
                 message.operationType(),
                 message.senderUuid(),
                 message.recipientUuid(),
-                message.amount()
+                message.amount(),
+                message.currency()
         );
 
         accountService.execute(command);
@@ -45,7 +46,8 @@ public class InboxExecutionService {
         outboxService.registerEvent(
                 message.eventId(),
                 message.operationId(),
-                PaymentResultStatus.SUCCESS.toString()
+                PaymentResultStatus.SUCCESS.name(),
+                null
         );
 
         if (eventRepository.markProcessed(message.eventId()) != 1) {

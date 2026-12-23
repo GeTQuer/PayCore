@@ -1,10 +1,13 @@
 package com.getquer.paycore.payment_service.inbox.processor;
 
-import com.getquer.paycore.payment_service.inbox.PaymentCommandMessage;
+import com.getquer.paycore.contracts.PaymentCommandMessage;
 import com.getquer.paycore.payment_service.inbox.service.InboxFailureService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.RecoverableDataAccessException;
+import org.springframework.dao.TransientDataAccessException;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -19,11 +22,12 @@ public class InboxProcessor {
     public void process(PaymentCommandMessage message) {
         try {
             executionService.execute(message);
-        }catch (DataAccessException e){
+        } catch (TransientDataAccessException | RecoverableDataAccessException |
+                 DataAccessResourceFailureException | CannotCreateTransactionException e) {
             log.error("Ошибка БД при обработке inbox-события: eventId={}",
                     message.eventId(), e);
         } catch (Exception e) {
-            var status = inboxFailureService.recordFailure(message, e.getMessage());
+            var status = inboxFailureService.recordFailure(message, e);
             if (status.isEmpty()){
                 log.error(
                         "Состояние для eventId = {} после ошибки не обновилось "

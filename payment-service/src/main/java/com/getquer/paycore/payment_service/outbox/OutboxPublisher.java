@@ -1,7 +1,7 @@
 package com.getquer.paycore.payment_service.outbox;
 
 
-import com.fasterxml.jackson.annotation.JsonInclude;
+import com.getquer.paycore.contracts.PaymentResult;
 import com.getquer.paycore.payment_service.outbox.repository.OutboxEntity;
 import com.getquer.paycore.payment_service.outbox.repository.OutboxRepository;
 import lombok.RequiredArgsConstructor;
@@ -14,7 +14,6 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.List;
-import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -46,7 +45,13 @@ public class OutboxPublisher {
                     event.getEventId(),
                     event.getOperationId(),
                     event.getStatus(),
-                    event.getLastError()
+                    event.getLastError(),
+                    event.getOperationType(),
+                    event.getSenderOwnerId(),
+                    event.getRecipientOwnerId(),
+                    event.getAmount(),
+                    event.getCurrency(),
+                    event.getErrorCode()
             );
             String payload;
             try {
@@ -56,7 +61,6 @@ public class OutboxPublisher {
                 continue;
             }
             try{
-
                 kafkaTemplate.send(
                         TOPIC,
                         event.getOperationId().toString(),
@@ -88,12 +92,4 @@ public class OutboxPublisher {
             }
         }
     }
-
-    @JsonInclude(JsonInclude.Include.NON_NULL)
-    private record PaymentResult(
-            UUID eventId,
-            UUID operationId,
-            PaymentResultStatus status,
-            String lastError
-    ) {}
 }

@@ -1,5 +1,6 @@
 package com.getquer.paycore.transfer_service.dto.request;
 
+import com.getquer.paycore.contracts.Currency;
 import jakarta.validation.constraints.Digits;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
@@ -18,6 +19,10 @@ public record DepositRequest(
         @Positive
         @Digits(integer = 17, fraction = 2)
         @Schema(description = "Положительная сумма с точностью до двух знаков после запятой.", example = "100.00")
-        BigDecimal amount
+        BigDecimal amount,
+
+        @NotNull
+        @Schema(description = "Валюта операции", example = "RUB")
+        Currency currency
 
 ) {}

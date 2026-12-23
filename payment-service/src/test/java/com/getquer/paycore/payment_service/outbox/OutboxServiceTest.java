@@ -1,5 +1,6 @@
 package com.getquer.paycore.payment_service.outbox;
 
+import com.getquer.paycore.contracts.PaymentResultStatus;
 import com.getquer.paycore.payment_service.operation.exceptions.IdempotencyConflictException;
 import com.getquer.paycore.payment_service.outbox.repository.OutboxEntity;
 import com.getquer.paycore.payment_service.outbox.repository.OutboxRepository;
@@ -38,9 +39,9 @@ class OutboxServiceTest {
                 .operationId(operationId)
                 .status(PaymentResultStatus.SUCCESS)
                 .build();
-        when(outboxRepository.registerEvent(eventId, operationId, "SUCCESS")).thenReturn(Optional.of(inserted));
+        when(outboxRepository.registerEvent(eventId, operationId, "SUCCESS", null)).thenReturn(Optional.of(inserted));
 
-        assertThat(outboxService.registerEvent(eventId, operationId, "SUCCESS")).isSameAs(inserted);
+        assertThat(outboxService.registerEvent(eventId, operationId, "SUCCESS", null)).isSameAs(inserted);
         verify(outboxRepository, never()).findByOperationId(operationId);
     }
 
@@ -53,10 +54,10 @@ class OutboxServiceTest {
                 .publishedAt(OffsetDateTime.now())
                 .build();
         UUID duplicateEventId = UUID.randomUUID();
-        when(outboxRepository.registerEvent(duplicateEventId, operationId, "SUCCESS")).thenReturn(Optional.empty());
+        when(outboxRepository.registerEvent(duplicateEventId, operationId, "SUCCESS", null)).thenReturn(Optional.empty());
         when(outboxRepository.findByOperationId(operationId)).thenReturn(Optional.of(existing));
 
-        assertThat(outboxService.registerEvent(duplicateEventId, operationId, "SUCCESS")).isSameAs(existing);
+        assertThat(outboxService.registerEvent(duplicateEventId, operationId, "SUCCESS", null)).isSameAs(existing);
     }
 
     @Test
@@ -67,10 +68,10 @@ class OutboxServiceTest {
                 .status(PaymentResultStatus.FAILED)
                 .build();
         UUID duplicateEventId = UUID.randomUUID();
-        when(outboxRepository.registerEvent(duplicateEventId, operationId, "SUCCESS")).thenReturn(Optional.empty());
+        when(outboxRepository.registerEvent(duplicateEventId, operationId, "SUCCESS", null)).thenReturn(Optional.empty());
         when(outboxRepository.findByOperationId(operationId)).thenReturn(Optional.of(existing));
 
-        assertThatThrownBy(() -> outboxService.registerEvent(duplicateEventId, operationId, "SUCCESS"))
+        assertThatThrownBy(() -> outboxService.registerEvent(duplicateEventId, operationId, "SUCCESS", null))
                 .isInstanceOf(IdempotencyConflictException.class)
                 .hasMessageContaining(operationId.toString());
     }

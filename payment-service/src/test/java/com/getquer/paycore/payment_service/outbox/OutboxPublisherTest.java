@@ -1,5 +1,8 @@
 package com.getquer.paycore.payment_service.outbox;
 
+import com.getquer.paycore.contracts.Currency;
+import com.getquer.paycore.contracts.OperationType;
+import com.getquer.paycore.contracts.PaymentResultStatus;
 import com.getquer.paycore.payment_service.outbox.repository.OutboxEntity;
 import com.getquer.paycore.payment_service.outbox.repository.OutboxRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -16,6 +19,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
+import java.math.BigDecimal;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -47,6 +51,8 @@ class OutboxPublisherTest {
     };
     private final UUID eventId = UUID.randomUUID();
     private final UUID operationId = UUID.randomUUID();
+    private final UUID senderOwnerId = UUID.randomUUID();
+    private final UUID recipientOwnerId = UUID.randomUUID();
     private OutboxPublisher publisher;
 
     @BeforeEach
@@ -60,6 +66,11 @@ class OutboxPublisherTest {
                 .eventId(eventId)
                 .operationId(operationId)
                 .status(PaymentResultStatus.SUCCESS)
+                .operationType(OperationType.TRANSFER)
+                .senderOwnerId(senderOwnerId)
+                .recipientOwnerId(recipientOwnerId)
+                .amount(BigDecimal.TEN)
+                .currency(Currency.USD)
                 .build();
         when(outboxRepository.findToPublish()).thenReturn(List.of(event));
         when(kafkaTemplate.send(eq("payment-results"), eq(operationId.toString()), anyString()))
@@ -74,8 +85,9 @@ class OutboxPublisherTest {
         calls.verify(acknowledgement).get(2, TimeUnit.SECONDS);
         calls.verify(outboxRepository).markPublishedAt(eventId, event.getLockedUntil());
         assertThat(mapper.readTree(payload.getValue())).isEqualTo(mapper.readTree("""
-                {"eventId":"%s","operationId":"%s","status":"SUCCESS"}
-                """.formatted(eventId, operationId)));
+                {"eventId":"%s","operationId":"%s","status":"SUCCESS",
+                 "operationType":"TRANSFER","senderOwnerId":"%s","recipientOwnerId":"%s","amount":10,"currency":"USD"}
+                """.formatted(eventId, operationId, senderOwnerId, recipientOwnerId)));
     }
 
     @Test
@@ -84,7 +96,11 @@ class OutboxPublisherTest {
                 .eventId(eventId)
                 .operationId(operationId)
                 .status(PaymentResultStatus.FAILED)
-                .lastError("Payment failed")
+                .operationType(OperationType.WITHDRAW)
+                .senderOwnerId(senderOwnerId)
+                .amount(BigDecimal.TEN)
+                .currency(Currency.EUR)
+                .errorCode("CURRENCY_MISMATCH")
                 .build();
         when(outboxRepository.findToPublish()).thenReturn(List.of(event));
         when(kafkaTemplate.send(eq("payment-results"), eq(operationId.toString()), anyString()))
@@ -95,8 +111,9 @@ class OutboxPublisherTest {
         var payload = ArgumentCaptor.forClass(String.class);
         verify(kafkaTemplate).send(eq("payment-results"), eq(operationId.toString()), payload.capture());
         assertThat(mapper.readTree(payload.getValue())).isEqualTo(mapper.readTree("""
-                {"eventId":"%s","operationId":"%s","status":"FAILED","lastError":"Payment failed"}
-                """.formatted(eventId, operationId)));
+                {"eventId":"%s","operationId":"%s","status":"FAILED","errorCode":"CURRENCY_MISMATCH",
+                 "operationType":"WITHDRAW","senderOwnerId":"%s","amount":10,"currency":"EUR"}
+                """.formatted(eventId, operationId, senderOwnerId)));
         verify(outboxRepository, never()).markPublishedAt(eventId, event.getLockedUntil());
     }
 }

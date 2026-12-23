@@ -1,7 +1,7 @@
 package com.getquer.paycore.payment_service.inbox.service;
 
 
-import com.getquer.paycore.payment_service.inbox.PaymentCommandMessage;
+import com.getquer.paycore.contracts.PaymentCommandMessage;
 import com.getquer.paycore.payment_service.inbox.entity.InboxEvent;
 import com.getquer.paycore.payment_service.inbox.enums.InboxEventStatus;
 import com.getquer.paycore.payment_service.inbox.repository.InboxEventRepository;

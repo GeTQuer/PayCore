@@ -3,8 +3,9 @@ package com.getquer.paycore.payment_service.account.repository;
 import com.getquer.paycore.payment_service.account.entity.Account;
 import com.getquer.paycore.payment_service.account.enums.AccountStatus;
 import com.getquer.paycore.payment_service.account.enums.AccountUpdateResult;
+import com.getquer.paycore.payment_service.account.enums.BalanceUpdateResult;
 import com.getquer.paycore.payment_service.account.repository.mapper.AccountRowMapper;
-import com.getquer.paycore.payment_service.common.enums.Currency;
+import com.getquer.paycore.contracts.Currency;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.support.DataAccessUtils;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -75,27 +76,44 @@ public class JdbcAccountRepository implements AccountRepository {
     }
 
     @Override
-    public boolean deposit(UUID uuid, BigDecimal amount) {
-        return jdbcTemplate.update("""
-                UPDATE accounts
-                SET balance = balance + ?, updated_at = CURRENT_TIMESTAMP
-                WHERE uuid = ?
-                  AND status = 'ACTIVE'
-                  AND ? > 0
-                  AND balance + ? <= 99999999999999999.99
-                """, amount, uuid, amount, amount) == 1;
+    public BalanceUpdateResult deposit(UUID uuid, BigDecimal amount) {
+        return updateBalance(uuid, amount, false);
     }
 
     @Override
-    public boolean withdraw(UUID uuid, BigDecimal amount) {
-        return jdbcTemplate.update("""
-                UPDATE accounts
-                SET balance = balance - ?, updated_at = CURRENT_TIMESTAMP
-                WHERE uuid = ?
-                  AND status = 'ACTIVE'
-                  AND balance >= ?
-                  AND ? > 0
-                """, amount, uuid, amount, amount) == 1;
+    public BalanceUpdateResult withdraw(UUID uuid, BigDecimal amount) {
+        return updateBalance(uuid, amount, true);
+    }
+
+    private BalanceUpdateResult updateBalance(UUID uuid, BigDecimal amount, boolean withdrawal) {
+        if (amount == null || amount.signum() <= 0) {
+            throw new IllegalArgumentException("Expected a positive amount");
+        }
+        BigDecimal delta = withdrawal ? amount.negate() : amount;
+        String result = jdbcTemplate.queryForObject("""
+                WITH locked AS (
+                    SELECT uuid, status, balance + ? AS new_balance
+                    FROM accounts
+                    WHERE uuid = ?
+                    FOR NO KEY UPDATE
+                ), changed AS (
+                    UPDATE accounts AS account
+                    SET balance = locked.new_balance, updated_at = CURRENT_TIMESTAMP
+                    FROM locked
+                    WHERE account.uuid = locked.uuid
+                      AND locked.status = 'ACTIVE'
+                      AND locked.new_balance BETWEEN 0 AND 99999999999999999.99
+                    RETURNING account.uuid
+                )
+                SELECT CASE
+                    WHEN EXISTS (SELECT 1 FROM changed) THEN 'UPDATED'
+                    WHEN NOT EXISTS (SELECT 1 FROM locked) THEN 'NOT_FOUND'
+                    WHEN (SELECT status FROM locked) <> 'ACTIVE' THEN 'NOT_ACTIVE'
+                    WHEN (SELECT new_balance FROM locked) < 0 THEN 'INSUFFICIENT_FUNDS'
+                    ELSE 'BALANCE_LIMIT_EXCEEDED'
+                END
+                """, String.class, delta, uuid);
+        return BalanceUpdateResult.valueOf(result);
     }
 
     @Override
