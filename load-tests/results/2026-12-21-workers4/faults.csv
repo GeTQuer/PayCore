@@ -1,0 +1,3 @@
+service,offline_s,created_offline,success_offline_cohort,retried_offline_cohort,first_success_after_start_s,last_success_after_start_s,p95_ms,peak_pending,peak_unpublished
+kafka,10.456,157,157,0,16.748448,22.256726,29140.83,415,413
+payment-service,10.549,158,158,0,34.612148,43.940293,50113.41,682,3

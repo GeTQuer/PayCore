@@ -1,0 +1,21 @@
+{"run":"8e43e900","rate":25,"seconds":20,"requests":501,"errors":0,"dropped":0,"api":{"p(95)":17.530892,"p(99)":91.495227,"max":291.603976,"avg":9.656929457085816,"med":6.021916}}
+{"received": 501, "success": 501, "p50": 37.48, "p95": 188.057, "p99": 611.567, "max": 705.032, "window": 19.857253, "tail": 0.029599}
+OK operations=28729 accounts=32 RUB=320000.00 notifications=57426
+{"run":"379b9f41","rate":50,"seconds":25,"requests":1251,"errors":0,"dropped":0,"api":{"avg":5.693218762589931,"med":5.439134,"p(95)":7.2918065,"p(99)":9.6218325,"max":27.793813}}
+{"received": 1251, "success": 1251, "p50": 49.97, "p95": 58.529, "p99": 63.1205, "max": 77.92, "window": 25.044654, "tail": 0.048603}
+OK operations=29980 accounts=32 RUB=320000.00 notifications=59928
+{"run":"e1d5888e","rate":75,"seconds":30,"requests":2251,"errors":0,"dropped":0,"api":{"avg":5.724380623278548,"med":5.5399,"p(95)":7.330332,"p(99)":9.3413395,"max":27.496725}}
+{"received": 2251, "success": 2251, "p50": 87.637, "p95": 105.9885, "p99": 115.07249999999999, "max": 133.734, "window": 30.083314, "tail": 0.086405}
+OK operations=32231 accounts=32 RUB=320000.00 notifications=64430
+{"run":"6de1243b","rate":100,"seconds":25,"requests":2501,"errors":0,"dropped":0,"api":{"med":5.818736,"p(95)":11.153761,"p(99)":139.687436,"max":364.017223,"avg":9.1693310179928}}
+{"received": 2501, "success": 2501, "p50": 1685.833, "p95": 1940.666, "p99": 1993.146, "max": 2242.796, "window": 26.914126, "tail": 1.916099}
+OK operations=34732 accounts=32 RUB=320000.00 notifications=69432
+{"run":"2fd76ad7","rate":100,"seconds":25,"requests":2501,"errors":0,"dropped":0,"api":{"avg":4.236006472610958,"med":3.900117,"p(95)":6.529287,"p(99)":8.372867,"max":33.941415}}
+{"received": 2501, "success": 2501, "p50": 100.751, "p95": 369.546, "p99": 430.459, "max": 496.473, "window": 25.088503, "tail": 0.091045}
+OK operations=37233 accounts=32 RUB=320000.00 notifications=74434
+{"run":"64e00bee","rate":200,"seconds":5,"requests":1000,"errors":0,"dropped":0,"api":{"med":3.9115035,"p(95)":5.30516385,"p(99)":8.277380589999998,"max":13.1108,"avg":4.054400627}}
+{"received": 1000, "success": 1000, "p50": 1966.873, "p95": 3592.15505, "p99": 3723.41574, "max": 3783.8, "window": 8.730636, "tail": 3.738822}
+OK operations=38233 accounts=32 RUB=320000.00 notifications=76434
+{"run":"92a7f880","rate":50,"seconds":15,"requests":751,"errors":0,"dropped":0,"api":{"med":3.43815,"p(95)":4.379721,"p(99)":5.6753865,"max":30.017132,"avg":3.5564194593874836}}
+{"received": 751, "success": 751, "p50": 37.7, "p95": 43.519, "p99": 44.588, "max": 56.544, "window": 15.031442, "tail": 0.032889}
+OK operations=38984 accounts=32 RUB=320000.00 notifications=77936
